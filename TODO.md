@@ -21,7 +21,7 @@ Steps 23b-23l come from a review of kosm with the human (2026-11-24), in the ord
 
 - **23b. `kosm doctor`** (waits on the human)
   - Done: `kosm doctor [kosmos]` (kosm `d00140f`, `ccfcd1f`) and a checkup in every official app it applies to; `kosm_base` `4edd67f` pins them all.
-  - Left for the human: push the package repos the keyring would not let Claude push (`kosm_kitty`, `kosm_ghostty`, `kosm_hyprland`, `kosm_equibop`, `kosm_adwsteamgtk`, `kosm_blender`, `kosm_commet`, `kosm_counter_strike`, `kosm_counter_strike_2`, `kosm_dunst`, `kosm_fastfetch`, `kosm_foot`, `kosm_hyprmouse`, `kosm_hyprpaper`, `kosm_nvim`, `kosm_ohmyposh`, `kosm_qtct`, `kosm_tuios`, `kosm_vicinae`, `kosm_wlr_which_key`, `kosm_zen`, `kosm_base`), then `kosm update` in the config so doctor checks every app instead of printing "nothing to check".
+  - Left for the human: `kosm update` in the config (the packages are pushed), so doctor checks every app instead of printing "nothing to check".
   - Done when: `kosm doctor` in the human's config checks every app.
 
 - **23c. Seed files for configs that don't exist yet** `ASK`
