@@ -1,29 +1,26 @@
 //! What `kosm colors` prints: every theme in a kosmos' tree as the kosmos built it (a base keeps
 //! the one its apps were built from), its palette and roles, each color between its dark and light
-//! variations, as hex values with, on a terminal, a block in each color, and a mark on a line
-//! holding colors clipped from outside sRGB.
+//! variations, as hex digits which, on a terminal, are drawn on the color itself.
 
 const std = @import("std");
 const kosm = @import("kosm");
 const discovery = @import("discovery.zig");
 
-/// Width of a color's block, in spaces.
-const block_width = 6;
 /// The names are padded to the longest one, `background`, plus a gap.
 const name_width = 12;
 /// The spaces before a name.
 const indent = 2;
-/// Width of a color's hex value, `#rrggbb`.
-const hex_width = 7;
-/// The spaces between a block and its hex value, and between two colors.
-const gap = 2;
+/// Width of a color's hex digits, `rrggbb`.
+const digits_width = 6;
+/// The spaces on either side of a color's digits, in its color with `blocks`.
+const padding = 1;
 
 /// The colors of a line, in order, each written under its name.
 const Shade = enum { dark, regular, light };
 
 /// Writes every `kosm.Theme` in `tree` outside its apps, in field order, each under its path in
-/// the tree, with an empty line between two. Returns how many it wrote. With `blocks`, a block
-/// in each color (truecolor escapes) comes before its hex value.
+/// the tree, with an empty line between two. Returns how many it wrote. With `blocks`, a
+/// color's digits are drawn on it (truecolor escapes).
 pub fn writeThemes(writer: *std.Io.Writer, tree: anytype, blocks: bool) std.Io.Writer.Error!usize {
     var count: usize = 0;
     try writeNode(writer, tree, "", blocks, &count);
@@ -51,9 +48,8 @@ fn writeNode(writer: *std.Io.Writer, node: anytype, comptime path: []const u8, b
 
 /// A line naming the theme (`base.theme: Krystallos, dark`, with its background alpha when
 /// below 1), then the palette (black, white, gray and the 12 hues in wheel order) and the roles,
-/// a color per line as `name  #rrggbb  #rrggbb  #rrggbb`: its `lightness.dark` variation, the
-/// color itself and its `lightness.light` variation, as the theme defines them. `clipped: light`
-/// ends a line whose colors named there are outside sRGB, the hex value being the nearest in it.
+/// a color per line as `name  rrggbb  rrggbb  rrggbb`: its `lightness.dark` variation, the color
+/// itself and its `lightness.light` variation, as the theme defines them.
 pub fn writeTheme(writer: *std.Io.Writer, path: []const u8, theme: kosm.Theme, blocks: bool) std.Io.Writer.Error!void {
     try writer.print("{s}: ", .{path});
     if (theme.name) |name| try writer.print("{s}, ", .{name});
@@ -61,22 +57,21 @@ pub fn writeTheme(writer: *std.Io.Writer, path: []const u8, theme: kosm.Theme, b
     if (theme.background_alpha < 1) try writer.print(", background alpha {d}", .{theme.background_alpha});
     try writer.writeByte('\n');
     const lightness = theme.variations.lightness;
-    try writeHeading(writer, "palette", blocks);
+    try writeHeading(writer, "palette");
     inline for (@typeInfo(kosm.Palette.Resolved).@"struct".field_names) |name| {
         try writeColor(writer, name, @field(theme.palette, name), lightness, blocks);
     }
-    try writeHeading(writer, "roles", blocks);
+    try writeHeading(writer, "roles");
     inline for (@typeInfo(kosm.Theme.Roles).@"struct".field_names) |role| {
         try writeColor(writer, role, @field(theme.roles, role), lightness, blocks);
     }
 }
 
 /// A section's name with each shade's over its column.
-fn writeHeading(writer: *std.Io.Writer, section: []const u8, blocks: bool) std.Io.Writer.Error!void {
+fn writeHeading(writer: *std.Io.Writer, section: []const u8) std.Io.Writer.Error!void {
     try writer.writeAll(section);
-    try writer.splatByteAll(' ', indent + name_width - section.len);
-    const block: usize = if (blocks) block_width + gap else 0;
-    const column = block + hex_width + gap;
+    try writer.splatByteAll(' ', indent + name_width + padding - section.len);
+    const column = padding + digits_width + padding;
     for (std.enums.values(Shade), 1..) |shade, position| {
         const title = @tagName(shade);
         try writer.writeAll(title);
@@ -86,47 +81,28 @@ fn writeHeading(writer: *std.Io.Writer, section: []const u8, blocks: bool) std.I
 }
 
 fn writeColor(writer: *std.Io.Writer, name: []const u8, color: kosm.Color, lightness: kosm.Variations.Lightness, blocks: bool) std.Io.Writer.Error!void {
-    const shades: std.enums.EnumArray(Shade, kosm.Color) = .init(.{
-        .dark = lightness.dark.apply(color),
-        .regular = color,
-        .light = lightness.light.apply(color),
-    });
+    const shades = [_]kosm.Color{ lightness.dark.apply(color), color, lightness.light.apply(color) };
     try writer.splatByteAll(' ', indent);
     try writer.writeAll(name);
     try writer.splatByteAll(' ', name_width - name.len);
-    for (shades.values, 0..) |shade, position| {
-        if (position > 0) try writer.splatByteAll(' ', gap);
-        try writeShade(writer, shade, blocks);
+    for (shades, 1..) |shade, position| {
+        if (blocks) try writeEscape(writer, shade);
+        try writer.splatByteAll(' ', padding);
+        try writer.writeAll(shade.format("{}", &.{.hex}).slice());
+        // Without a block, padding after the last color would only be trailing spaces.
+        if (blocks or position < shades.len) try writer.splatByteAll(' ', padding);
+        if (blocks) try writer.writeAll("\x1b[0m");
     }
-    try writeClipped(writer, shades);
     try writer.writeByte('\n');
 }
 
-fn writeShade(writer: *std.Io.Writer, color: kosm.Color, blocks: bool) std.Io.Writer.Error!void {
-    const hex = color.hex();
-    if (blocks) {
-        const digits = hex.slice()[1..];
-        // The hex text always holds six digits, so parsing them cannot fail.
-        const red = std.fmt.parseInt(u8, digits[0..2], 16) catch unreachable;
-        const green = std.fmt.parseInt(u8, digits[2..4], 16) catch unreachable;
-        const blue = std.fmt.parseInt(u8, digits[4..6], 16) catch unreachable;
-        try writer.print("\x1b[48;2;{d};{d};{d}m", .{ red, green, blue });
-        try writer.splatByteAll(' ', block_width);
-        try writer.writeAll("\x1b[0m");
-        try writer.splatByteAll(' ', gap);
-    }
-    try writer.writeAll(hex.slice());
-}
-
-/// Names the shades outside sRGB, if any.
-fn writeClipped(writer: *std.Io.Writer, shades: std.enums.EnumArray(Shade, kosm.Color)) std.Io.Writer.Error!void {
-    var first = true;
-    for (std.enums.values(Shade)) |shade| {
-        if (!shades.get(shade).clips(.hex)) continue;
-        try writer.writeAll(if (first) "  clipped: " else ", ");
-        try writer.writeAll(@tagName(shade));
-        first = false;
-    }
+/// Makes `color` the background of what follows, and black or white, whichever reads better on
+/// it, the text's color.
+fn writeEscape(writer: *std.Io.Writer, color: kosm.Color) std.Io.Writer.Error!void {
+    const readable: kosm.Modifier = .{ .contrast = .{} };
+    const components = [_]kosm.Color.Component{ .red_255, .green_255, .blue_255 };
+    try writer.writeAll(color.format("\x1b[48;2;{};{};{}m", &components).slice());
+    try writer.writeAll(readable.apply(color).format("\x1b[38;2;{};{};{}m", &components).slice());
 }
 
 const testing = std.testing;
@@ -165,12 +141,12 @@ test "the themes of a tree are found by path, outside its apps and null optional
     defer testing.allocator.free(text);
     try testing.expectStringStartsWith(text,
         \\base.theme: Frost, light, background alpha 0.75
-        \\palette       dark     regular  light
-        \\  black       #000000  #000000  #
+        \\palette        dark    regular light
+        \\  black        000000  000000  
     );
-    try testing.expect(std.mem.find(u8, text, "\n  red         #") != null);
-    try testing.expect(std.mem.find(u8, text, "\nroles         dark     regular  light\n  background  #") != null);
-    try testing.expect(std.mem.find(u8, text, "\n  error       #") != null);
+    try testing.expect(std.mem.find(u8, text, "\n  red          ") != null);
+    try testing.expect(std.mem.find(u8, text, "\nroles          dark    regular light\n  background   ") != null);
+    try testing.expect(std.mem.find(u8, text, "\n  error        ") != null);
     try testing.expect(std.mem.find(u8, text, "\x1b") == null);
 
     var both = frostTree();
@@ -195,25 +171,20 @@ test "each color is between its dark and light variations, as the theme defines 
     var light = teal;
     light.lightness = 0.7;
     var line: [64]u8 = undefined;
-    const expected = try std.fmt.bufPrint(&line, "\n  teal        {s}  {s}  {s}\n", .{ dark.hex().slice(), teal.hex().slice(), light.hex().slice() });
+    const expected = try std.fmt.bufPrint(&line, "\n  teal         {s}  {s}  {s}\n", .{ dark.hex().slice()[1..], teal.hex().slice()[1..], light.hex().slice()[1..] });
     try testing.expect(std.mem.find(u8, text.written(), expected) != null);
 }
 
-test "a dark theme without a name or alpha shows only its mode, and clipped colors are marked" {
-    const vivid: kosm.Palette = .{ .black = kosm.hex("000000"), .white = kosm.hex("ffffff"), .green = .{ .lightness = 0.9, .chroma = 0.4, .hue = 140 } };
+test "a dark theme without a name or alpha shows only its mode" {
     var text: std.Io.Writer.Allocating = .init(testing.allocator);
     defer text.deinit();
-    try writeTheme(&text.writer, "theme", .from(.{ .palette = vivid, .mode = .dark }), false);
+    try writeTheme(&text.writer, "theme", .from(.{ .palette = frost_palette, .mode = .dark }), false);
     try testing.expectStringStartsWith(text.written(), "theme: dark\npalette  ");
-    const green = text.written()[std.mem.find(u8, text.written(), "\n  green  ").? + 1 ..];
-    try testing.expect(std.mem.endsWith(u8, green[0..std.mem.findScalar(u8, green, '\n').?], "  clipped: dark, regular, light"));
-    const gray = text.written()[std.mem.find(u8, text.written(), "\n  gray  ").? + 1 ..];
-    try testing.expect(std.mem.find(u8, gray[0..std.mem.findScalar(u8, gray, '\n').?], "clipped") == null);
 }
 
-test "with blocks each color is drawn in truecolor before its hex value" {
+test "with blocks each color's digits are drawn on it, in black or white" {
     const text = try written(frostTree(), true, 1);
     defer testing.allocator.free(text);
-    try testing.expect(std.mem.find(u8, text, "  \x1b[48;2;255;0;0m      \x1b[0m  #ff0000  \x1b[") != null);
-    try testing.expect(std.mem.find(u8, text, "palette       dark             regular          light\n  black       \x1b[48;2;0;0;0m      \x1b[0m  #000000  \x1b[") != null);
+    try testing.expect(std.mem.find(u8, text, "\x1b[0m\x1b[48;2;255;0;0m\x1b[38;2;0;0;0m ff0000 \x1b[0m\x1b[") != null);
+    try testing.expect(std.mem.find(u8, text, "palette        dark    regular light\n  black       \x1b[48;2;0;0;0m\x1b[38;2;255;255;255m 000000 \x1b[0m\x1b[") != null);
 }

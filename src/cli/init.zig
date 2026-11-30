@@ -500,10 +500,10 @@ test "an initialized config builds with the forked kosm sources, applies a kosmo
     const shown = try colors_context.run(&.{ runner, "--set", "theme.mode=light", "--config", context.config });
     if (!shown.term.success()) std.debug.print("{s}\n", .{shown.stderr});
     try testing.expect(shown.term.success());
-    try testing.expectStringStartsWith(shown.stdout, "theme: light\npalette       dark     regular  light\n  black       #000000  #000000  #");
-    const pink = shown.stdout[std.mem.find(u8, shown.stdout, "\n  pink        #").? + 1 ..];
-    try testing.expect(std.mem.find(u8, pink[0..std.mem.findScalar(u8, pink, '\n').?], "  #ff0000  #") != null);
-    try testing.expect(std.mem.find(u8, shown.stdout, "\nroles         dark     regular  light\n  background  #") != null);
+    try testing.expectStringStartsWith(shown.stdout, "theme: light\npalette        dark    regular light\n  black        000000  000000  ");
+    const pink = shown.stdout[std.mem.find(u8, shown.stdout, "\n  pink         ").? + 1 ..];
+    try testing.expect(std.mem.find(u8, pink[0..std.mem.findScalar(u8, pink, '\n').?], "  ff0000  ") != null);
+    try testing.expect(std.mem.find(u8, shown.stdout, "\nroles          dark    regular light\n  background   ") != null);
     try testing.expectError(error.FileNotFound, test_config.tmp.dir.access(testing.io, "home/.config/kitty/kosm.conf", .{}));
 
     context.sources = null;
