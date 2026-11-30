@@ -845,9 +845,12 @@ fn dataHome(arena: std.mem.Allocator, environ: *const std.process.Environ.Map, h
     return std.Io.Dir.path.join(arena, &.{ home, ".local", "share" });
 }
 
-/// Prints every theme in `tree`, for `kosm colors`, or fails when it holds none.
+/// Prints every theme in `tree`, for `kosm colors`, or fails when it holds none or one of its
+/// variations failed.
 fn showColors(tree: anytype, diagnostics: *kosm.Diagnostics, streams: Streams) !void {
     const shown = try colors.writeThemes(streams.stdout, tree, streams.stdout_mode == .escape_codes);
+    // A variation written through a frontend cannot fail where it runs, so its failure was recorded.
+    if (kosm.failure.message()) |message| return fail(diagnostics, "{s}", .{message});
     if (shown == 0) return fail(diagnostics, "it holds no kosm.Theme, so there are no colors to show; a base keeps the theme its apps were built from in its `theme` field", .{});
 }
 
