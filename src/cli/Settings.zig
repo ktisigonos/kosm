@@ -1,5 +1,5 @@
-//! A config project's `kosm.zon`: kosm's own settings, written by hand. The file is optional;
-//! a missing one, or a missing field, takes the default.
+//! A config project's `kosm.zon`: kosm's own settings, created by `kosm init` and edited by hand.
+//! The file is optional; a missing one, or a missing field, takes the default.
 
 const Settings = @This();
 
@@ -26,6 +26,21 @@ pub const Selection = union(enum) {
 
 /// The file name in the config's root.
 pub const file_name = "kosm.zon";
+
+/// What a new config's settings file holds: every setting commented out at its default, so a
+/// config follows kosm's defaults until its owner uncomments one.
+pub const new_file =
+    \\.{
+    \\    // The kosmoi `kosm build` builds when its command line names none: .all (every one in
+    \\    // kosmoi/), .{ .only = .{"frost"} } or .{ .except = .{"frost"} }.
+    \\    // .build = .all,
+    \\
+    \\    // How kosmoi are compiled: .debug compiles in seconds, .safe takes minutes but applies a few
+    \\    // times faster, .fast also drops the safety checks, .small makes the smallest executables.
+    \\    // .optimize = .debug,
+    \\}
+    \\
+;
 
 /// A settings file is a few lines; anything bigger is not one.
 const max_size = 1024 * 1024;
@@ -60,6 +75,21 @@ test "build is all, only or except, and all when left out" {
     try testing.expectEqualStrings("personal.everforest", (try testParse(arena.allocator(), ".{ .build = .{ .except = .{\"personal.everforest\"} } }")).build.except[0]);
     try testing.expectError(error.ParseZon, testParse(arena.allocator(), ".{ .build = .some }"));
     try testing.expectError(error.ParseZon, testParse(arena.allocator(), ".{ .bild = .all }"));
+}
+
+test "a new settings file sets nothing, and uncommenting its settings gives the defaults" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqualDeep(Settings{}, try testParse(arena.allocator(), new_file));
+
+    var source: [:0]const u8 = new_file;
+    inline for (@typeInfo(Settings).@"struct".field_names) |name| {
+        const commented = "// ." ++ name ++ " = ";
+        try testing.expectEqual(1, std.mem.count(u8, source, commented));
+        const uncommented = try std.mem.replaceOwned(u8, arena.allocator(), source, commented, "." ++ name ++ " = ");
+        source = try arena.allocator().dupeSentinel(u8, uncommented, 0);
+    }
+    try testing.expectEqualDeep(Settings{}, try testParse(arena.allocator(), source));
 }
 
 test "optimize is debug when left out, and only Zig's modes are accepted" {

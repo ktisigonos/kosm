@@ -4,6 +4,7 @@
 const std = @import("std");
 const Context = @import("Context.zig");
 const Packages = @import("Packages.zig");
+const Settings = @import("Settings.zig");
 const manifest = @import("manifest.zig");
 const scripts = @import("scripts.zig");
 const kosm_package = @import("kosm_package");
@@ -58,6 +59,7 @@ pub fn init(context: Context, kosm: Kosm) Error!void {
     created = try createFile(context, "build.zig", build_file) or created;
     if (new_manifest) |bytes| created = try createFile(context, "build.zig.zon", bytes) or created;
     created = try createFile(context, Packages.file_name, try packagesFile(context.arena, if (new_manifest != null) kosm else null)) or created;
+    created = try createFile(context, Settings.file_name, Settings.new_file) or created;
     // `kosm new` creates `apps/`, `adapters/` and `frontends/` when it first writes into one.
     created = try createDirectory(context, "kosmoi") or created;
     // The starting kosmos imports the official packages, which only a new manifest is sure to list.
@@ -286,6 +288,7 @@ test "init in an empty directory creates the whole project, depending on kosm an
         \\created build.zig
         \\created build.zig.zon
         \\created packages.zon
+        \\created kosm.zon
         \\created kosmoi/
         \\created kosmoi/kyanos.zig
         \\
@@ -370,6 +373,7 @@ test "init on a directory holding kosmoi adds only the project files" {
         \\created build.zig
         \\created build.zig.zon
         \\created packages.zon
+        \\created kosm.zon
         \\
     , test_config.stdout.written());
     try testing.expectEqualStrings("// mine\n", (try test_config.read("kosmoi/nord/root.zig")).?);
@@ -380,16 +384,29 @@ test "init on a project missing only kosmoi adds it without the starting kosmos,
     var test_config: TestConfig = undefined;
     try test_config.init();
     defer test_config.deinit();
-    for ([_][]const u8{ "build.zig", "build.zig.zon", "packages.zon" }) |name| try test_config.write(name, "// mine\n");
+    for ([_][]const u8{ "build.zig", "build.zig.zon", "packages.zon", "kosm.zon" }) |name| try test_config.write(name, "// mine\n");
     try test_config.tmp.dir.createDirPath(testing.io, "project/apps");
     try test_config.tmp.dir.createDirPath(testing.io, "project/adapters/.hidden");
 
     try init(test_config.context(), test_config.kosm);
     try testing.expectEqualStrings("created kosmoi/\n", test_config.stdout.written());
     try testing.expectEqual(null, try test_config.read("kosmoi/kyanos.zig"));
-    for ([_][]const u8{ "build.zig", "build.zig.zon", "packages.zon" }) |name| {
+    for ([_][]const u8{ "build.zig", "build.zig.zon", "packages.zon", "kosm.zon" }) |name| {
         try testing.expectEqualStrings("// mine\n", (try test_config.read(name)).?);
     }
+}
+
+test "init on a project missing only kosm.zon adds it, with the default settings" {
+    var test_config: TestConfig = undefined;
+    try test_config.init();
+    defer test_config.deinit();
+    try init(test_config.context(), test_config.kosm);
+    try test_config.tmp.dir.deleteFile(testing.io, "project/kosm.zon");
+    test_config.stdout.clearRetainingCapacity();
+
+    try init(test_config.context(), test_config.kosm);
+    try testing.expectEqualStrings("created kosm.zon\n", test_config.stdout.written());
+    try testing.expectEqualDeep(Settings{}, try test_config.context().loadSettings());
 }
 
 test "an empty kosmoi with only hidden entries gets the starting kosmos" {
