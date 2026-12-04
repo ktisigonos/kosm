@@ -148,7 +148,7 @@ fn sameName(field_name: []const u8, flag_name: []const u8) bool {
 fn hostFrom(comptime Host: type, hostname: []const u8, diagnostics: *kosm.Diagnostics) Error!Host {
     const Enum = Unwrapped(Host);
     return std.meta.stringToEnum(Enum, hostname) orelse
-        fail(diagnostics, "the hostname '{s}' is not one of {s} ({s})", .{ hostname, @typeName(Enum), comptime enumList(Enum) });
+        fail(diagnostics, "the hostname '{s}' is none of host's names ({s}); add it to the enum, or pass --host", .{ hostname, comptime enumList(Enum) });
 }
 
 /// Reads one value of `T` from text: what a flag may be. Images are read by `parse` alone, as
@@ -368,8 +368,7 @@ test "host comes from the hostname unless given as a flag" {
     const from_flag = try parse(HostParams, &.{ "--host", "nous" }, "unknown-machine", &diagnostics);
     try testing.expectEqual(.nous, from_flag.host);
     try testing.expectError(error.InvalidParams, parse(HostParams, &.{}, "laptop", &diagnostics));
-    try testing.expect(std.mem.startsWith(u8, diagnostics.message(), "the hostname 'laptop' is not one of "));
-    try testing.expect(std.mem.endsWith(u8, diagnostics.message(), "TestHost (nous, egregoros)"));
+    try testing.expectEqualStrings("the hostname 'laptop' is none of host's names (nous, egregoros); add it to the enum, or pass --host", diagnostics.message());
 }
 
 test "a host field that is not an enum is an ordinary parameter" {

@@ -90,7 +90,19 @@ pub fn collectImports(arena: std.mem.Allocator, script: Script, field: Declarati
             }
             try imports.append(arena, module);
         },
+        .@"enum" => |names| try checkEnum(script, field, names, diagnostics),
         .boolean, .integer, .float, .text => {},
+    }
+}
+
+/// An enum needs names, each once, and Zig's `_` would make it non-exhaustive.
+fn checkEnum(script: Script, field: Declaration.Field, names: []const []const u8, diagnostics: *kosm.Diagnostics) Error!void {
+    if (names.len == 0) return fail(diagnostics, script, field.line, "{s}: an enum needs at least one name", .{field.name});
+    for (names, 0..) |name, position| {
+        if (name.len == 0 or std.mem.eql(u8, name, "_")) return fail(diagnostics, script, field.line, "{s}: '{s}' cannot name an enum's value", .{ field.name, name });
+        for (names[0..position]) |earlier| {
+            if (std.mem.eql(u8, earlier, name)) return fail(diagnostics, script, field.line, "{s}: the enum names '{s}' twice", .{ field.name, name });
+        }
     }
 }
 
@@ -175,6 +187,14 @@ pub fn writeType(writer: *std.Io.Writer, field_type: Declaration.Type) std.Io.Wr
         .integer => try writer.writeAll("i64"),
         .float => try writer.writeAll("f64"),
         .text => try writer.writeAll("[]const u8"),
+        .@"enum" => |names| {
+            try writer.writeAll("enum { ");
+            for (names, 0..) |name, position| {
+                if (position != 0) try writer.writeAll(", ");
+                try writer.print("{f}", .{std.zig.fmtId(name)});
+            }
+            try writer.writeAll(" }");
+        },
         .optional => |child| {
             try writer.writeAll("?");
             try writeType(writer, child.*);
@@ -201,6 +221,7 @@ pub fn writeDefault(writer: *std.Io.Writer, script: Script, field: Declaration.F
         .optional => return writer.writeAll("null"),
         .list => return writer.writeAll("&.{}"),
         .zig, .declared, .applied => return writer.writeAll(".{}"),
+        .@"enum" => |names| return fail(diagnostics, script, field.line, "{s}: an enum needs a default, as kosm.enum({{ ... }})(\"{s}\"); or make it kosm.optional(kosm.enum({{ ... }}))", .{ field.name, names[0] }),
         .boolean, .integer, .float, .text => return fail(diagnostics, script, field.line, "{s}: {s} needs a default, as kosm.{s}({s}); or make it kosm.optional(kosm.{s})", .{
             field.name, described(field.type), @tagName(field.type), exampleDefault(field.type), @tagName(field.type),
         }),
@@ -219,6 +240,12 @@ pub fn writeDefault(writer: *std.Io.Writer, script: Script, field: Declaration.F
             else => {},
         },
         .text => if (given.value == .string) return writer.print("\"{f}\"", .{std.zig.fmtString(given.value.string)}),
+        .@"enum" => |names| if (given.value == .string) {
+            for (names) |name| {
+                if (std.mem.eql(u8, name, given.value.string)) return writer.print(".{f}", .{std.zig.fmtId(name)});
+            }
+            return fail(diagnostics, script, field.line, "{s}: the default '{s}' is none of the enum's names", .{ field.name, given.value.string });
+        },
         .optional, .list, .zig, .declared, .applied => return fail(diagnostics, script, field.line, "{s}: only a boolean, integer, float, text or Zig type takes a default; this one starts as its type's own", .{field.name}),
     }
     return fail(diagnostics, script, field.line, "{s}: the default does not fit {s}", .{ field.name, described(scalar) });
@@ -265,6 +292,7 @@ fn described(field_type: Declaration.Type) []const u8 {
         .boolean => "a boolean",
         .integer => "an integer",
         .float => "a float",
+        .@"enum" => "one of the enum's names",
         else => "text",
     };
 }
@@ -595,6 +623,7 @@ test "a declaration becomes an app with typed, documented fields and functions r
             .{ .name = "cursor", .type = .{ .zig = "kosm_cursor.App" }, .line = 8 },
             .{ .name = "type", .type = .boolean, .default = .{ .value = .{ .boolean = true } }, .line = 9 },
             .{ .name = "title", .type = .text, .default = .{ .value = .{ .string = "say \"hi\"" } }, .line = 10 },
+            .{ .name = "host", .type = .{ .@"enum" = &.{ "nous", "error" } }, .default = .{ .value = .{ .string = "error" } }, .line = 11 },
         },
     };
     var diagnostics: kosm.Diagnostics = .{};
@@ -617,6 +646,7 @@ test "a declaration becomes an app with typed, documented fields and functions r
         \\    cursor: kosm_cursor.App = .{},
         \\    @"type": bool = true,
         \\    title: []const u8 = "say \"hi\"",
+        \\    host: enum { nous, @"error" } = .@"error",
         \\
         \\    /// Where the app's script is; it runs the app's functions.
         \\    pub const script: kosm.Frontend.ScriptApp = .{ .frontend = "lua", .path = "apps/cava/root.lua" };
@@ -666,6 +696,11 @@ test "a declaration kosm cannot write fails naming the script's line" {
         .{ .field = .{ .name = "cursor", .type = .{ .zig = "kosm_curser.App" }, .line = 5 }, .message = "apps/cava/root.lua:5: cursor: there is no package or module 'kosm_curser' for kosm_curser.App" },
         .{ .field = .{ .name = "cursor", .type = .{ .zig = "App" }, .line = 5 }, .message = "apps/cava/root.lua:5: cursor: 'App' is no Zig type's name; name it from its package, as kosm.Color or kosm_cursor.App" },
         .{ .field = .{ .name = "method", .type = .{ .optional = &inner_optional }, .line = 6 }, .message = "apps/cava/root.lua:6: method: an optional of an optional; one optional is enough" },
+        .{ .field = .{ .name = "host", .type = .{ .@"enum" = &.{ "nous", "egregoros" } }, .line = 7 }, .message = "apps/cava/root.lua:7: host: an enum needs a default, as kosm.enum({ ... })(\"nous\"); or make it kosm.optional(kosm.enum({ ... }))" },
+        .{ .field = .{ .name = "host", .type = .{ .@"enum" = &.{ "nous", "egregoros" } }, .default = .{ .value = .{ .string = "laptop" } }, .line = 7 }, .message = "apps/cava/root.lua:7: host: the default 'laptop' is none of the enum's names" },
+        .{ .field = .{ .name = "host", .type = .{ .@"enum" = &.{ "nous", "nous" } }, .line = 7 }, .message = "apps/cava/root.lua:7: host: the enum names 'nous' twice" },
+        .{ .field = .{ .name = "host", .type = .{ .@"enum" = &.{} }, .line = 7 }, .message = "apps/cava/root.lua:7: host: an enum needs at least one name" },
+        .{ .field = .{ .name = "host", .type = .{ .@"enum" = &.{"_"} }, .line = 7 }, .message = "apps/cava/root.lua:7: host: '_' cannot name an enum's value" },
     };
     for (cases) |case| {
         var diagnostics: kosm.Diagnostics = .{};

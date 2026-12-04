@@ -24,6 +24,9 @@ pub const Type = union(enum) {
     /// A number (`f64`).
     float,
     text,
+    /// One of these names, as a Zig enum of them: `enum { nous, egregoros }`. A script holds
+    /// its value as the name's text.
+    @"enum": []const []const u8,
     /// This type, or null for "not set"; its default is null.
     optional: *const Type,
     /// A list of items of this type; its default is empty.
