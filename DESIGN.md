@@ -87,7 +87,7 @@ there is undecided, so ask.
 
 - An adapter declares only what it can do (`serialize`, `parser`, `format`, `comment`); kosm says clearly when an app needs a capability an adapter lacks.
 - Edits are byte-preserving: only a value's own bytes change, and unchanged files are not rewritten. Two apps writing the same bytes is an error.
-- A path that matches nothing is an error; setting a value never inserts its key. A path matching several values must say which (`setFirst`, `setAll`, `setNth`).
+- A file pattern that matches no file skips its app with a warning, since its program is not installed or has not run yet; nothing the app planned is written. A path inside a file that matches nothing is an error; setting a value never inserts its key. A path matching several values must say which (`setFirst`, `setAll`, `setNth`).
 - An app may add a key or list entry it names itself, only so the program reads the app's own file (an include), keeping the file's comments and layout.
 - Kosm core owns the tree-sitter runtime; an adapter ships only its grammar. A grammar is a dependency like any library. Simple formats are hand-written instead.
 

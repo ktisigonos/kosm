@@ -31,21 +31,76 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io) Plan {
 
 /// Frees every planned file.
 pub fn deinit(plan: *Plan) void {
-    for (plan.files.items) |*file| {
-        plan.allocator.free(file.path);
-        plan.allocator.free(file.display_path);
-        if (file.old) |old| plan.allocator.free(old);
-        for (file.edits.items) |edit| plan.freeEdit(edit);
-        file.edits.deinit(plan.allocator);
-        plan.allocator.free(file.new);
-        if (file.group) |group| plan.allocator.free(group);
-    }
+    for (plan.files.items) |*file| plan.freeFile(file);
     plan.files.deinit(plan.allocator);
     for (plan.links.items) |link| plan.freeLink(link);
     plan.links.deinit(plan.allocator);
     plan.file_index.deinit(plan.allocator);
     plan.link_index.deinit(plan.allocator);
     plan.* = undefined;
+}
+
+fn freeFile(plan: *Plan, file: *File) void {
+    plan.allocator.free(file.path);
+    plan.allocator.free(file.display_path);
+    if (file.old) |old| plan.allocator.free(old);
+    for (file.edits.items) |edit| plan.freeEdit(edit);
+    file.edits.deinit(plan.allocator);
+    plan.allocator.free(file.new);
+    if (file.group) |group| plan.allocator.free(group);
+}
+
+/// How far a plan has got, so that what one app plans after it can be dropped again.
+pub const Mark = struct {
+    files: usize,
+    links: usize,
+};
+
+/// The plan's state now, for `dropSince`.
+pub fn mark(plan: *const Plan) Mark {
+    return .{ .files = plan.files.items.len, .links = plan.links.items.len };
+}
+
+/// Drops everything `owner` planned since `since`, as if it had planned nothing then: its
+/// edits, and the files and links added since. Only `owner` may have planned since `since`.
+pub fn dropSince(plan: *Plan, since: Mark, owner: []const u8) std.mem.Allocator.Error!void {
+    for (plan.links.items[since.links..]) |link| {
+        _ = plan.link_index.remove(link.path);
+        plan.freeLink(link);
+    }
+    plan.links.shrinkRetainingCapacity(since.links);
+    for (plan.files.items[since.files..]) |*file| {
+        _ = plan.file_index.remove(file.path);
+        plan.freeFile(file);
+    }
+    plan.files.shrinkRetainingCapacity(since.files);
+    for (plan.files.items) |*file| try plan.dropEdits(file, owner);
+}
+
+/// Removes `owner`'s edits from `file` and updates `file.new`.
+fn dropEdits(plan: *Plan, file: *File, owner: []const u8) std.mem.Allocator.Error!void {
+    const before = file.edits.items.len;
+    var kept: usize = 0;
+    for (file.edits.items) |edit| {
+        if (std.mem.eql(u8, edit.owner, owner)) {
+            plan.freeEdit(edit);
+        } else {
+            file.edits.items[kept] = edit;
+            kept += 1;
+        }
+    }
+    if (kept == before) return;
+    file.edits.shrinkRetainingCapacity(kept);
+    // Only a whole-file write makes a file executable or grouped, and it clashes with every
+    // other edit, so a file left without edits had both set by `owner`.
+    if (kept == 0) {
+        file.executable = false;
+        if (file.group) |group| plan.allocator.free(group);
+        file.group = null;
+    }
+    const new = try applyEdits(plan.allocator, file.current(), file.edits.items);
+    plan.allocator.free(file.new);
+    file.new = new;
 }
 
 /// Errors from `load`.
@@ -420,4 +475,59 @@ test "edits apply by position whatever order they were planned in" {
     try testing.expectError(error.EditsOverlap, plan.addEdit(file, .{ .target = .{ .block = "other" }, .start = 2, .end = 4, .content = "", .owner = "three" }));
     try testing.expectEqualStrings("one", file.clash(.{ .target = .whole_file, .start = 0, .end = 10, .content = "", .owner = "three" }).?.owner);
     try testing.expectEqualStrings("0AAA345iB89XY", file.new);
+}
+
+test "dropSince leaves the plan as it was before the owner planned" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "shared.conf", .data = "0123456789" });
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const length = try tmp.dir.realPath(testing.io, &buffer);
+    const shared = try std.Io.Dir.path.join(testing.allocator, &.{ buffer[0..length], "shared.conf" });
+    defer testing.allocator.free(shared);
+    const own = try std.Io.Dir.path.join(testing.allocator, &.{ buffer[0..length], "own.conf" });
+    defer testing.allocator.free(own);
+    const link = try std.Io.Dir.path.join(testing.allocator, &.{ buffer[0..length], "own.link" });
+    defer testing.allocator.free(link);
+
+    var plan: Plan = .init(testing.allocator, testing.io);
+    defer plan.deinit();
+    const file = try plan.load(shared, "~/shared.conf");
+    try plan.addEdit(file, .{ .target = .{ .block = "first" }, .start = 1, .end = 2, .content = "A", .owner = "first" });
+
+    const before = plan.mark();
+    try plan.addEdit(file, .{ .target = .{ .block = "second" }, .start = 5, .end = 6, .content = "B", .owner = "second" });
+    try plan.add(own, "~/own.conf", "second", "new");
+    try plan.addLink(link, "~/own.link", "second", "/target", null);
+    try testing.expectEqualStrings("0A234B6789", plan.files.items[0].new);
+
+    try plan.dropSince(before, "second");
+    try testing.expectEqual(1, plan.files.items.len);
+    try testing.expectEqual(0, plan.links.items.len);
+    try testing.expectEqual(1, plan.files.items[0].edits.items.len);
+    try testing.expectEqualStrings("0A23456789", plan.files.items[0].new);
+    try testing.expect(plan.find(own) == null);
+    try testing.expect(plan.findLink(link) == null);
+}
+
+test "dropSince clears what a whole-file write set on a file planned before" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "run.sh", .data = "old" });
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const length = try tmp.dir.realPath(testing.io, &buffer);
+    const path = try std.Io.Dir.path.join(testing.allocator, &.{ buffer[0..length], "run.sh" });
+    defer testing.allocator.free(path);
+
+    var plan: Plan = .init(testing.allocator, testing.io);
+    defer plan.deinit();
+    const file = try plan.load(path, "~/run.sh");
+    const before = plan.mark();
+    try plan.addEdit(file, .{ .target = .whole_file, .start = 0, .end = 3, .content = "new", .owner = "script" });
+    file.executable = true;
+    try plan.setGroup(file, "~/scripts");
+
+    try plan.dropSince(before, "script");
+    try testing.expect(!plan.files.items[0].changed());
+    try testing.expectEqual(null, plan.files.items[0].group);
 }

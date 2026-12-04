@@ -11,6 +11,9 @@ kosmos: []const u8 = "",
 app: []const u8 = "",
 /// The file involved, as the app wrote it ("~/.config/kitty/kosm.conf"), or empty.
 file: []const u8 = "",
+/// Whether the failure is `file` matching no file at all, which skips the app with a warning,
+/// since its program is not installed or has not run yet. Cleared by `set`.
+matched_no_file: bool = false,
 message_buffer: [message_capacity]u8 = undefined,
 message_length: usize = 0,
 
@@ -20,6 +23,7 @@ const message_capacity = 1024;
 pub fn set(diagnostics: *Diagnostics, app: []const u8, file: []const u8, comptime format: []const u8, arguments: anytype) void {
     diagnostics.app = app;
     diagnostics.file = file;
+    diagnostics.matched_no_file = false;
     const written = std.fmt.bufPrint(&diagnostics.message_buffer, format, arguments) catch blk: {
         break :blk diagnostics.message_buffer[0..];
     };

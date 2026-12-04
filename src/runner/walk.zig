@@ -1,6 +1,6 @@
 //! Walks a kosmos tree: plans every app in it, each `apply` writing into one shared plan
 //! under its path in the tree ("terminal.kitty"), and later reloads them. Null optional
-//! apps are skipped.
+//! apps are skipped, and so is an app whose files match no file, with a warning.
 
 const std = @import("std");
 const kosm = @import("kosm");
@@ -37,7 +37,10 @@ fn planNode(node: anytype, comptime path: []const u8, context: Context) Error!vo
         if (node) |present| try planNode(present, path, context);
         return;
     }
-    if (comptime discovery.isApp(Node)) return planApp(node, path, context);
+    if (comptime discovery.isApp(Node)) {
+        _ = try planApp(node, path, context);
+        return;
+    }
     if (comptime !discovery.containsApp(Node)) return;
     inline for (@typeInfo(Node).@"struct".field_names) |name| {
         const child_path = if (path.len == 0) name else path ++ "." ++ name;
@@ -45,8 +48,20 @@ fn planNode(node: anytype, comptime path: []const u8, context: Context) Error!vo
     }
 }
 
-/// Calls `apply` on one app, as `planTree` does for each, under its `path` in the tree.
-pub fn planApp(app: anytype, comptime path: []const u8, context: Context) Error!void {
+/// Whether `planApp` planned the app or skipped it.
+pub const Planned = enum {
+    planned,
+    /// Its files match no file, so its program is not installed or has not run yet. Nothing
+    /// it planned is kept, and the last warning says why.
+    skipped,
+};
+
+/// Calls `apply` on one app, as `planTree` does for each, under its `path` in the tree. An app
+/// failing because its files match no file is skipped: everything it planned and warned is
+/// dropped, and one warning says so.
+pub fn planApp(app: anytype, comptime path: []const u8, context: Context) Error!Planned {
+    const before = context.plan.mark();
+    const warnings_before = context.warnings.items.items.len;
     var output: kosm.Output = .{
         .allocator = context.allocator,
         .home = context.home,
@@ -59,6 +74,7 @@ pub fn planApp(app: anytype, comptime path: []const u8, context: Context) Error!
         .kosmos = context.diagnostics.kosmos,
     };
     app.apply(&output) catch |err| {
+        if (context.diagnostics.matched_no_file) return skip(path, context, before, warnings_before);
         // Output's own errors already explain themselves; an app's own error only has its name.
         if (context.diagnostics.message().len == 0) context.diagnostics.set(path, "", "apply failed: {s}", .{@errorName(err)});
         return error.ApplyFailed;
@@ -68,6 +84,26 @@ pub fn planApp(app: anytype, comptime path: []const u8, context: Context) Error!
         context.diagnostics.set(path, "", "{s}", .{message});
         return error.ApplyFailed;
     }
+    return .planned;
+}
+
+/// Turns the app's failure on a file matching no file into a warning, and drops what it planned.
+fn skip(path: []const u8, context: Context, before: kosm.Plan.Mark, warnings_before: usize) Error!Planned {
+    const diagnostics = context.diagnostics;
+    context.plan.dropSince(before, path) catch return failOutOfMemory(path, diagnostics);
+    context.warnings.items.shrinkRetainingCapacity(warnings_before);
+    const file = context.warnings.allocator.dupe(u8, diagnostics.file) catch return failOutOfMemory(path, diagnostics);
+    context.warnings.add(path, file, "{s}, so the app is skipped (is its program installed, and has it run once?)", .{diagnostics.message()}) catch
+        return failOutOfMemory(path, diagnostics);
+    diagnostics.set("", "", "", .{});
+    // A script's failure recorded before the skip belongs to the app that was dropped.
+    kosm.failure.clear();
+    return .skipped;
+}
+
+fn failOutOfMemory(path: []const u8, diagnostics: *kosm.Diagnostics) Error {
+    diagnostics.set(path, "", "out of memory", .{});
+    return error.ApplyFailed;
 }
 
 /// Which apps an apply reloads.
@@ -281,6 +317,52 @@ test "an app planning no file reloads on every apply, since its program keeps ev
     var warnings: std.Io.Writer = .fixed(&buffer);
     try reloadTree(.{ .wallpaper = ReloadingApp{ .command = &.{"true"}, .reloads = &reloads } }, .{ .changed = &plan }, testing.io, "/home/test", "frost", &warnings);
     try testing.expectEqual(1, reloads);
+}
+
+const MissingFileApp = struct {
+    pub fn apply(self: MissingFileApp, output: *kosm.Output) !void {
+        _ = self;
+        try output.generate(.{ .file = "~/written.lines" }, .{ .size = 1 });
+        try output.warn("", "font missing", .{});
+        _ = try output.find(.{ .files = "~/.config/blender/*/config/*" });
+    }
+};
+
+test "an app whose files match no file is skipped with a warning, and nothing it planned is kept" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var home_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const home = home_buffer[0..try tmp.dir.realPath(testing.io, &home_buffer)];
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+
+    const tree = .{ .blender = MissingFileApp{}, .kitty = WritingApp{ .file = "~/a.lines" } };
+    try planTree(tree, fixture.context(home));
+    try testing.expectEqual(1, fixture.plan.files.items.len);
+    try testing.expectEqualStrings("kitty", fixture.plan.files.items[0].owner());
+    try testing.expectEqual(1, fixture.warnings.items.items.len);
+    const warning = fixture.warnings.items.items[0];
+    try testing.expectEqualStrings("blender", warning.app);
+    try testing.expectEqualStrings("~/.config/blender/*/config/*", warning.file);
+    try testing.expectEqualStrings("matches no file, so the app is skipped (is its program installed, and has it run once?)", warning.message);
+    try testing.expectEqualStrings("", fixture.diagnostics.message());
+}
+
+const CatchingApp = struct {
+    pub fn apply(self: CatchingApp, output: *kosm.Output) !void {
+        _ = self;
+        _ = output.find(.{ .files = "~/missing/*" }) catch {};
+        return output.fail("", "glow missing", .{});
+    }
+};
+
+test "a later failure of an app that caught its missing file still fails the apply" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    try testing.expectError(error.ApplyFailed, planTree(.{ .waybar = CatchingApp{} }, fixture.context("/home/test")));
+    try testing.expectEqualStrings("glow missing", fixture.diagnostics.message());
 }
 
 test "an Output error keeps the message Output wrote" {

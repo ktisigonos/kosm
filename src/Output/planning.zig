@@ -34,6 +34,13 @@ pub fn fail(output: *Output, err: Output.Error, file: []const u8, comptime forma
     return err;
 }
 
+/// Fails with `error.NoFile`: `file` matches no file, so the app is skipped with a warning.
+pub fn failNoFile(output: *Output, file: []const u8, comptime format: []const u8, arguments: anytype) Output.Error {
+    const failed = fail(output, error.NoFile, file, format, arguments);
+    output.diagnostics.matched_no_file = true;
+    return failed;
+}
+
 /// The 1-based line holding byte `offset` of `text`.
 pub fn lineOf(text: []const u8, offset: usize) usize {
     return std.mem.countScalar(u8, text[0..@min(offset, text.len)], '\n') + 1;

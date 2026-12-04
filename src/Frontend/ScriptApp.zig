@@ -80,7 +80,10 @@ pub fn apply(app: ScriptApp, comptime App: type, self: App, output: *Output) Out
         error.CallFailed => {
             // A call on `output` that failed recorded its file; the script's message holds its own.
             const failed_file = if (output.diagnostics.message().len != 0) output.diagnostics.file else "";
-            return output.fail(failed_file, "{s}", .{call.message orelse "apply failed and did not say why"});
+            const matched_no_file = output.diagnostics.matched_no_file;
+            const failed = output.fail(failed_file, "{s}", .{call.message orelse "apply failed and did not say why"});
+            output.diagnostics.matched_no_file = matched_no_file;
+            return failed;
         },
     };
 }

@@ -87,7 +87,7 @@ const nothing_to_check: Result = .{ .text = "nothing to check", .problem = false
 /// Plans `app`; why it cannot be applied, or null when it can.
 fn notApplied(app: anytype, comptime path: []const u8, context: Context) !?Result {
     const diagnostics = context.planning.diagnostics;
-    walk.planApp(app, path, context.planning) catch {
+    const planned = walk.planApp(app, path, context.planning) catch {
         defer diagnostics.set("", "", "", .{});
         const text = if (diagnostics.file.len != 0)
             try context.allocator.print("cannot apply {s}: {s}", .{ diagnostics.file, diagnostics.message() })
@@ -96,6 +96,11 @@ fn notApplied(app: anytype, comptime path: []const u8, context: Context) !?Resul
         kosm.failure.clear();
         return .{ .text = text, .problem = true };
     };
+    if (planned == .skipped) {
+        const warnings = context.planning.warnings.items.items;
+        const warning = warnings[warnings.len - 1];
+        return .{ .text = try context.allocator.print("{s} {s}", .{ warning.file, warning.message }), .problem = true };
+    }
     return null;
 }
 

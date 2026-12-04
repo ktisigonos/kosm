@@ -508,7 +508,8 @@ fn planBlock(output: *Output, options: BlockOptions, path: []const u8, comment: 
     try output.addEdit(file, .{ .target = .{ .block = options.id }, .start = current.len, .end = current.len, .content = appended.written(), .owner = output.app });
 }
 
-/// Picks the existing files matching `options.files` to set values in by path.
+/// Picks the existing files matching `options.files` to set values in by path. Matching none
+/// is `error.NoFile`, which skips the app with a warning, as `find` says.
 /// Each file is parsed once, now; a file that does not parse is an error naming its line.
 /// Needs an adapter with `parser` and `format`.
 pub fn edit(output: *Output, options: EditOptions) Error!Selection {
@@ -521,7 +522,7 @@ pub fn edit(output: *Output, options: EditOptions) Error!Selection {
 
     try output.checkPlanning(options.files);
     const found = try output.expand(options.files, options.exclude);
-    if (found.len == 0) return planning.fail(output, error.NoFile, options.files, "matches no file; edit only changes files that exist", .{});
+    if (found.len == 0) return planning.failNoFile(output, options.files, "matches no file; edit only changes files that exist", .{});
 
     const files = try output.allocator.alloc(Selection.File, found.len);
     for (found, files) |file, *selected| {
@@ -540,10 +541,11 @@ pub fn edit(output: *Output, options: EditOptions) Error!Selection {
 
 /// The existing files matching `options.files` and none of `options.exclude`, sorted by
 /// path, written as an app writes them (`~/...` under the home directory), so they can be passed
-/// to any other call. Nothing is read. Matching no file is an error naming the glob.
+/// to any other call. Nothing is read. Matching no file is `error.NoFile`, which skips the
+/// app with a warning naming the glob, as its program is not installed or has not run yet.
 pub fn find(output: *Output, options: FindOptions) Error![]const []const u8 {
     const found = try output.expand(options.files, options.exclude);
-    if (found.len == 0) return planning.fail(output, error.NoFile, options.files, "matches no file", .{});
+    if (found.len == 0) return planning.failNoFile(output, options.files, "matches no file", .{});
     const paths = try output.allocator.alloc([]const u8, found.len);
     for (found, paths) |file, *path| path.* = try output.displayPath(file.path);
     return paths;
@@ -1036,6 +1038,7 @@ test "find lists matching files under ~ in path order, and errors naming a glob 
 
     try testing.expectError(error.NoFile, output.find(.{ .files = "~/firefox/*/prefs.js" }));
     try testing.expectEqualStrings("~/firefox/*/prefs.js", fixture.diagnostics.file);
+    try testing.expect(fixture.diagnostics.matched_no_file);
 }
 
 test "block replaces only the bytes between its markers" {
