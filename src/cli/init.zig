@@ -38,7 +38,8 @@ const official_packages = blk: {
 
 /// The name in a new config's manifest.
 const config_name = "kosm_config";
-const build_file =
+/// A config project's `build.zig`, the same for every config and for a project's runner folder.
+pub const build_file =
     \\const std = @import("std");
     \\
     \\pub fn build(b: *std.Build) void {

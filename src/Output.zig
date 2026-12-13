@@ -21,6 +21,9 @@ const parallel_work = @import("parallel_work.zig");
 allocator: std.mem.Allocator,
 /// Absolute home directory that `~` expands to.
 home: []const u8,
+/// The applied kosmos' absolute folder, which a relative file path starts from (a project's
+/// site files, beside its kosmos); null refuses relative paths.
+folder: ?[]const u8 = null,
 /// Every adapter the applied kosmos can use: from packages, adapters/ and the locals it reaches.
 adapters: []const Adapter,
 /// Names in `adapters` that two packages export as different adapters; using one fails.
@@ -669,6 +672,7 @@ fn templateFormat(output: *Output, options: anytype) Error!Format.Resolved {
 fn resolvePath(output: *Output, file: []const u8) Error![]const u8 {
     if (std.mem.startsWith(u8, file, "~/")) return std.Io.Dir.path.join(output.allocator, &.{ output.home, file[2..] });
     if (std.Io.Dir.path.isAbsolute(file)) return file;
+    if (output.folder) |folder| return std.Io.Dir.path.resolveAlloc(output.allocator, &.{ folder, file });
     return planning.fail(output, error.InvalidPath, file, "file paths start with ~/ or /", .{});
 }
 

@@ -103,6 +103,16 @@ pub fn packageName(arena: std.mem.Allocator, source: [:0]const u8) Error!?[]cons
     };
 }
 
+/// The bytes of the top-level field `name`'s value, as written, or null when there is none.
+pub fn fieldValue(arena: std.mem.Allocator, source: [:0]const u8, name: []const u8) Error!?[]const u8 {
+    const parsed = try parse(arena, source);
+    const index = fieldIndex(&parsed, name) orelse return null;
+    const ast = &parsed.ast;
+    const node = parsed.root.vals.at(@intCast(index)).getAstNode(&parsed.zoir);
+    const last = ast.lastToken(node);
+    return source[ast.tokenStart(ast.firstToken(node)) .. ast.tokenStart(last) + ast.tokenSlice(last).len];
+}
+
 /// `source` with the top-level field `name` set to `value`, a ZON expression: the old value's
 /// bytes are replaced, or the field is added after the last one.
 pub fn withField(arena: std.mem.Allocator, source: [:0]const u8, name: []const u8, value: []const u8) Error![]const u8 {
@@ -276,4 +286,15 @@ test "a field's value is replaced in place, or added after the last field" {
     try testing.expectEqualStrings(".{ .name = .nord,\n    .paths = .{}, }", without_comma);
     try testing.expectEqualStrings("0.17.0", (try stringField(arena.allocator(), ".{ .minimum_zig_version = \"0.17.0\" }", "minimum_zig_version")).?);
     try testing.expectEqual(null, try stringField(arena.allocator(), ".{ .name = .nord }", "minimum_zig_version"));
+}
+
+test "a field's value is read as written, and a missing field is null" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const value = (try fieldValue(arena, config_manifest, "dependencies")).?;
+    try testing.expect(std.mem.startsWith(u8, value, ".{\n        .kosm = .{ .path = \"../kosm\" }, // the kosm"));
+    try testing.expect(std.mem.endsWith(u8, value, ".last = .{ .path = \"last\" } }"));
+    try testing.expectEqualStrings("\"0.0.0\"", (try fieldValue(arena, config_manifest, "version")).?);
+    try testing.expectEqual(null, try fieldValue(arena, config_manifest, "fingerprint"));
 }

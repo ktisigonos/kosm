@@ -186,3 +186,4 @@ When unsure about any std function, grep the std source for its definition befor
 - **`@typeInfo(T).@"struct"` has no `fields`:** it gives parallel `field_names` and `field_types` slices (and `field_attrs`); walk them with `inline for (info.field_names, info.field_types) |name, Field|`.
 - **Debug frames hold a slot for every temporary:** a switch returning an 83 KB struct by value got a 1.2 MiB frame, and walking a tree by value 1.8 MiB per level. A segfault at a function's opening line is a stack overflow; find frame sizes with `objdump -d` (`mov $size,%r10` before `sub %r10,%rsp`) and `nm`.
 - **`_ = f();` is a compile error when `f` returns an error value (not an error union):** "error set is discarded". Bind it (`const failed = f();`) and return it later.
+- **`Allocator.dupeZ` is gone in 0.17:** use `allocator.dupeSentinel(u8, bytes, 0)` for a `[:0]u8` copy.

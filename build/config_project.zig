@@ -643,9 +643,14 @@ fn checkScriptNames(b: *std.Build, entries: []const Entry) bool {
 /// the config or a package.
 fn moduleFolder(b: *std.Build, entry: Entry) ?[]const u8 {
     // An app written through a frontend lives where its script is, not where its module is.
+    // A script linked into the config (a project's kosmos) lives where the link points.
     if (entry.local) |local| if (local.script) |script| {
         const config_root = b.root.joinString(b.allocator, "") catch @panic("OOM");
-        return std.Io.Dir.path.resolveAlloc(b.allocator, &.{ config_root, std.Io.Dir.path.dirname(script) orelse "." }) catch @panic("OOM");
+        const path = std.Io.Dir.path.resolveAlloc(b.allocator, &.{ config_root, script }) catch @panic("OOM");
+        var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        const length = std.Io.Dir.cwd().readLink(b.graph.io, path, &buffer) catch return std.Io.Dir.path.dirname(path) orelse path;
+        const target = std.Io.Dir.path.resolveAlloc(b.allocator, &.{ std.Io.Dir.path.dirname(path) orelse path, buffer[0..length] }) catch @panic("OOM");
+        return std.Io.Dir.path.dirname(target) orelse target;
     };
     // A package's folder is its own root, where its manifest and files sit, wherever its
     // module's root file is (a package written in a script has its module generated).

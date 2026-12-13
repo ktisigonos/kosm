@@ -47,20 +47,22 @@ pub const build_flags = [_]Flag{
     .{ .name = "--all", .meaning = "build every kosmos in kosmoi/, whatever kosm.zon says" },
 };
 const parameters_note = "A kosmos takes the parameters it declares as --<param> value.";
+const project_note = "A <kosmos> starting ./, ../, / or ~, or ., is a project: a folder holding kosm.lua, or a kosmos file, with kosm.zon pinning its packages beside it. It is built from those pins alone, never the config, and takes no --config.";
+const project_packages_note = "Run in a project's folder (one holding a kosm.zon of .dependencies), it edits that kosm.zon instead of the config.";
 
 /// Every command, in the order the usage lists them.
 pub const commands = [_]Command{
     .{ .name = "init", .arguments = "[--config dir]", .summary = "create what a config project is missing", .flags = &.{config_flag} },
     .{ .name = "new", .arguments = "kosmos|app|adapter|frontend|modifier|style|family|package <name> [--language <frontend>] [--config dir]", .summary = "scaffold a kosmos, app, adapter, frontend, color script or package", .flags = &.{ language_flag, config_flag } },
-    .{ .name = "apply", .arguments = "<kosmos>[.<group>]...[.<variant>] [--<param> value]... [--set path=value]... [--diff [--stat]] [--reload] [--config dir]", .summary = "apply a kosmos", .flags = &apply_flags, .notes = &.{parameters_note} },
+    .{ .name = "apply", .arguments = "<kosmos>[.<group>]...[.<variant>] [--<param> value]... [--set path=value]... [--diff [--stat]] [--reload] [--config dir]", .summary = "apply a kosmos", .flags = &apply_flags, .notes = &.{ parameters_note, project_note } },
     .{ .name = "list", .arguments = "[<kosmos> | --kosmoi | --apps | --adapters | --frontends | --packages ...] [--config dir]", .summary = "list kosmoi and packages", .flags = &(list_flags ++ [_]Flag{config_flag}) },
     .{ .name = "colors", .arguments = "<kosmos>[.<group>]...[.<variant>] [--<param> value]... [--set path=value]... [--config dir]", .summary = "show the colors a kosmos wears", .flags = &colors_flags, .notes = &.{parameters_note} },
     .{ .name = "doctor", .arguments = "[<kosmos>[.<group>]...[.<variant>] [--<param> value]... [--set path=value]...] [--config dir]", .summary = "check that each app's program is installed and reads its files", .flags = &colors_flags, .notes = &.{ parameters_note, "Without a kosmos it checks the one kosm current prints.", "It writes nothing, and exits 1 when an app has a problem." } },
     .{ .name = "current", .arguments = "", .summary = "print the last apply as a command" },
     .{ .name = "source", .arguments = "[<dir> | --default]", .summary = "choose the kosm sources builds use", .flags = &.{default_flag} },
-    .{ .name = "add", .arguments = "<url>[#ref] [--config dir]", .summary = "install a package from a url", .flags = &.{config_flag} },
-    .{ .name = "remove", .arguments = "<name> [--config dir]", .summary = "remove a package", .flags = &.{config_flag} },
-    .{ .name = "update", .arguments = "[name] [--config dir]", .summary = "fetch packages again", .flags = &.{config_flag} },
+    .{ .name = "add", .arguments = "<url>[#ref] [--config dir]", .summary = "install a package from a url", .flags = &.{config_flag}, .notes = &.{project_packages_note} },
+    .{ .name = "remove", .arguments = "<name> [--config dir]", .summary = "remove a package", .flags = &.{config_flag}, .notes = &.{project_packages_note} },
+    .{ .name = "update", .arguments = "[name] [--config dir]", .summary = "fetch packages again", .flags = &.{config_flag}, .notes = &.{project_packages_note} },
     .{ .name = "clean", .arguments = "[--config dir]", .summary = "delete caches and unused package versions", .flags = &.{config_flag} },
     .{ .name = "build", .arguments = "[<kosmos>... | --except <kosmos>... | --all] [--config dir]", .summary = "compile every kosmos, so applies start at once", .flags = &(build_flags ++ [_]Flag{config_flag}) },
     .{ .name = "completions", .arguments = "fish|bash|zsh", .summary = "print a shell's completion script" },

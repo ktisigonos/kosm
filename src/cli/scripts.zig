@@ -1134,3 +1134,116 @@ test "a frontend written through a frontend reads kosmoi, completes them, and a 
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "project/kosmoi/mine.words", .data = "word base frost\nword param size=13\n" });
     try testing.expect(std.mem.find(u8, try testDiff(context, "mine"), "+font_size 13\n") != null);
 }
+
+/// A package `name` in `dir` pinning `pins`, its root `root`, fetched by its absolute folder:
+/// the pin a project's `kosm.zon` gives it.
+fn testPackage(context: Context, dir: std.Io.Dir, name: []const u8, pins: []const u8, root: []const u8) ![]const u8 {
+    try dir.createDirPath(testing.io, name);
+    try dir.writeFile(testing.io, .{ .sub_path = try std.Io.Dir.path.join(context.arena, &.{ name, "build.zig.zon" }), .data = try context.arena.print(
+        \\.{{ .name = .{s}, .version = "0.0.0", .fingerprint = 0x{x}, .minimum_zig_version = "0.17.0", .dependencies = .{{ {s} }}, .paths = .{{""}} }}
+        \\
+    , .{ name, manifest.fingerprint(testing.io, name), pins }) });
+    try dir.writeFile(testing.io, .{ .sub_path = try std.Io.Dir.path.join(context.arena, &.{ name, "build.zig" }), .data = "pub fn build(b: *@import(\"std\").Build) void {\n    @import(\"kosm\").package(b);\n}\n" });
+    try dir.writeFile(testing.io, .{ .sub_path = try std.Io.Dir.path.join(context.arena, &.{ name, "root.zig" }), .data = root });
+    const folder = try dir.realPathFileAlloc(testing.io, name, context.arena);
+    const fetched = try context.runZig(&.{ "fetch", folder });
+    if (!fetched.term.success()) {
+        std.debug.print("{s}", .{fetched.stderr});
+        return error.TestUnexpectedResult;
+    }
+    const hash = std.mem.trim(u8, fetched.stdout, " \n");
+    return context.arena.print(".{s} = .{{ .url = \"{s}\", .hash = \"{s}\" }},", .{ name, folder, hash });
+}
+
+/// An app writing `site.css`, a path relative to the applied kosmos' folder, as `size value`.
+const test_site =
+    \\const std = @import("std");
+    \\const kosm = @import("kosm");
+    \\
+    \\pub const App = struct {
+    \\    size: ?u32 = null,
+    \\
+    \\    pub fn apply(self: App, output: *kosm.Output) !void {
+    \\        try output.generate(.{ .file = "site.css", .lang = "site" }, .{ .size = self.size });
+    \\    }
+    \\};
+    \\
+    \\pub fn from(theme: kosm.Theme) App {
+    \\    _ = theme;
+    \\    return .{};
+    \\}
+    \\
+    \\pub const adapter: kosm.Adapter = .{ .name = "site", .serialize = serialize };
+    \\
+    \\fn serialize(writer: *std.Io.Writer, root: kosm.Value, context: *kosm.Adapter.Context) kosm.Adapter.Error!void {
+    \\    _ = context;
+    \\    for (root.table) |entry| try writer.print("{s} {d}\n", .{ entry.key, entry.value.integer });
+    \\}
+    \\
+;
+
+/// A look package: its kosmos wears the site at size 12.
+const test_look =
+    \\const kosm_site = @import("kosm_site");
+    \\
+    \\pub fn kosmos() struct { site: kosm_site.App } {
+    \\    var site = kosm_site.from(.from(.{ .palette = .{ .black = .{ .lightness = 0, .chroma = 0, .hue = 0 }, .white = .{ .lightness = 1, .chroma = 0, .hue = 0 } }, .mode = .dark }));
+    \\    site.size = 12;
+    \\    return .{ .site = site };
+    \\}
+    \\
+;
+
+test "a project applies by path from its own pins, writing beside its kosmos and recording nothing" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var stdout: std.Io.Writer.Allocating = .init(arena);
+    var stderr: std.Io.Writer.Allocating = .init(arena);
+    const config = try testProject(arena, tmp.dir, &stdout, &stderr);
+    const config_manifest = try tmp.dir.readFileAllocOptions(testing.io, "project/build.zig.zon", arena, .limited(manifest_limit), .of(u8), 0);
+    const kosm_dependency = (try manifest.dependencies(arena, config_manifest))[0];
+    const kosm_pin = try arena.print(".kosm = .{{ .url = \"{s}\", .hash = \"{s}\" }},", .{ kosm_dependency.url.?, kosm_dependency.hash.? });
+
+    try tmp.dir.createDirPath(testing.io, "packages");
+    var packages = try tmp.dir.openDir(testing.io, "packages", .{});
+    defer packages.close(testing.io);
+    try packages.createDirPath(testing.io, "kosm_lines");
+    try packages.writeFile(testing.io, .{ .sub_path = "kosm_lines/lines.zig", .data = test_frontend });
+    const lines = try testPackage(config, packages, "kosm_lines", kosm_pin, "pub const frontend = @import(\"lines.zig\").frontend;\n");
+    const site = try testPackage(config, packages, "kosm_site", kosm_pin, test_site);
+    const look = try testPackage(config, packages, "kosm_frost", try std.mem.concat(arena, u8, &.{ kosm_pin, site }), test_look);
+
+    try tmp.dir.createDirPath(testing.io, "wiki/docs");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/docs/kosm.kosmos", .data = "base kosm_frost\nset site.size=14\n" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/docs/kosm.zon", .data = try arena.print(".{{ .dependencies = .{{ {s} {s} {s} {s} }} }}\n", .{ kosm_pin, lines, site, look }) });
+    const project = @import("project.zig");
+    const home = try tmp.dir.realPathFileAlloc(testing.io, "home", arena);
+    const found = try project.find(config, config.environ_map.?, try tmp.dir.realPathFileAlloc(testing.io, "wiki/docs/kosm.kosmos", arena));
+    try testing.expect(std.mem.startsWith(u8, found.runner, try std.Io.Dir.path.join(arena, &.{ home, ".cache/kosm/projects/" })));
+    var context = config;
+    context.config = found.runner;
+    try project.prepare(context, found);
+    if (!try prepare(context)) {
+        std.debug.print("{s}", .{stderr.written()});
+        return error.TestUnexpectedResult;
+    }
+
+    const runner = try std.Io.Dir.path.join(arena, &.{ found.runner, runner_path });
+    const diff = try context.run(&.{ runner, project.kosmos_name, "--diff" });
+    if (!diff.term.success()) std.debug.print("{s}", .{diff.stderr});
+    try testing.expect(std.mem.find(u8, diff.stdout, "+++ site.css\n") != null);
+    try testing.expect(std.mem.find(u8, diff.stdout, "+size 14\n") != null);
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/site.css", .{}));
+
+    const applied = try context.run(&.{ runner, project.kosmos_name });
+    if (!applied.term.success()) std.debug.print("{s}", .{applied.stderr});
+    try testing.expectEqualStrings("size 14\n", try tmp.dir.readFileAlloc(testing.io, "wiki/docs/site.css", arena, .limited(1024)));
+    // Neither the project's folder nor the config gained build files, and no current kosmos
+    // was recorded.
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/build.zig.zon", .{}));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/zig-out", .{}));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "home/.local/state/kosm/current.zon", .{}));
+}

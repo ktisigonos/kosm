@@ -325,9 +325,16 @@ fn load(context: Context, name: []const u8, location: Location, variant: []const
     return .{ .name = name, .path = shown, .folder = try scriptFolder(context, shown), .script = script };
 }
 
-/// The absolute folder holding script `shown`.
+/// The absolute folder holding script `shown`. A script linked into the config (a project's
+/// kosmos, in its runner's folder) is held where the link points, so its relative paths stay
+/// beside it.
 fn scriptFolder(context: Context, shown: []const u8) std.mem.Allocator.Error![]const u8 {
-    return std.Io.Dir.path.dirname(try fullPath(context, shown)).?;
+    const full_path = try fullPath(context, shown);
+    const folder = std.Io.Dir.path.dirname(full_path).?;
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const length = std.Io.Dir.cwd().readLink(context.io, full_path, &buffer) catch return folder;
+    const target = try std.Io.Dir.path.resolveAlloc(context.arena, &.{ folder, buffer[0..length] });
+    return std.Io.Dir.path.dirname(target) orelse target;
 }
 
 /// The absolute path of script `shown`: a package's root script, or one of the config's.

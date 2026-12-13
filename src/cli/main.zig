@@ -4,7 +4,8 @@
 //! `kosm current`, the package commands `kosm add`, `kosm remove` and `kosm update`, `kosm clean`,
 //! `kosm build`, and
 //! `kosm source` and `kosm relay`, the native messaging host browser extensions use. Applying a directory kosmos also refreshes its own
-//! manifest. Every build runs with the kosm sources `Sources` finds.
+//! manifest. `kosm apply <path>` applies a project, built from its own pins and never the
+//! config's. Every build runs with the kosm sources `Sources` finds.
 
 const std = @import("std");
 const Record = @import("kosm_current");
@@ -19,6 +20,7 @@ const complete_command = @import("complete.zig");
 const completions = @import("completions.zig");
 const new_command = @import("new.zig");
 const scripts = @import("scripts.zig");
+const project = @import("project.zig");
 const known_kosmoi = @import("known_kosmoi.zig");
 const source_command = @import("source.zig");
 const relay_command = @import("relay.zig");
@@ -201,6 +203,7 @@ fn runNew(init: std.process.Init, builds: Builds, command: New, stderr: *std.Io.
 /// Builds and runs the kosmos; only returns when it could not be run.
 fn runApply(init: std.process.Init, builds: Builds, typed: Apply, stderr: *std.Io.Writer) !u8 {
     const arena = init.arena.allocator();
+    if (project.isPath(typed.kosmos)) return runProjectApply(init, builds, typed, stderr);
     const command = if (typed.kosmos.len != 0) typed else current: {
         const record = try loadCurrent(init, stderr) orelse return 1;
         break :current Apply{ .kosmos = record.kosmos, .config = typed.config orelse record.config, .runner_arguments = record.arguments, .diff = false, .purpose = typed.purpose };
@@ -258,6 +261,42 @@ fn runApply(init: std.process.Init, builds: Builds, typed: Apply, stderr: *std.I
         .doctor => try environ.put(interface.doctor_variable, "1"),
     }
     if (latest) |mark| try environ.put(interface.apply_token_variable, &mark.token);
+    const err = std.process.replace(init.io, .{ .argv = runner_arguments, .environ_map = environ });
+    try stderr.print("error: cannot run {s}: {s}\n", .{ runner, @errorName(err) });
+    return 1;
+}
+
+/// Builds the runner of the project `command` names in its runner folder and runs its kosmos
+/// there; only returns when it could not be run. It runs without `--config`, so it is never
+/// recorded as the current kosmos and tells no apply of the config that it is newer.
+fn runProjectApply(init: std.process.Init, builds: Builds, command: Apply, stderr: *std.Io.Writer) !u8 {
+    const arena = init.arena.allocator();
+    if (command.config != null) {
+        try stderr.print("error: {s} is a project, built from its own {s}, so it takes no --config\n", .{ command.kosmos, project.pins_file });
+        return 1;
+    }
+    var found_context: Context = .{ .io = init.io, .arena = arena, .config = "", .stdout = stderr, .stderr = stderr };
+    const found = project.find(found_context, init.environ_map, command.kosmos) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    found_context.config = found.runner;
+    project.prepare(found_context, found) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    var context = try builds.context(init, found.runner, stderr, stderr) orelse return 1;
+    context.show_build_output = true;
+    if (!try prepareScripts(context)) return 1;
+    const runner = try std.Io.Dir.path.join(arena, &.{ found.runner, scripts.runner_path });
+    const runner_arguments = try std.mem.concat(arena, []const u8, &.{ &.{ runner, project.kosmos_name }, command.runner_arguments });
+    const environ = try arena.create(std.process.Environ.Map);
+    environ.* = try builds.environ.clone(arena);
+    switch (command.purpose) {
+        .apply => {},
+        .colors => try environ.put(interface.colors_variable, "1"),
+        .doctor => try environ.put(interface.doctor_variable, "1"),
+    }
     const err = std.process.replace(init.io, .{ .argv = runner_arguments, .environ_map = environ });
     try stderr.print("error: cannot run {s}: {s}\n", .{ runner, @errorName(err) });
     return 1;
@@ -324,12 +363,22 @@ fn runList(init: std.process.Init, builds: Builds, command: List, stderr: *std.I
     return 0;
 }
 
-/// Runs `kosm add`, `kosm remove`, `kosm update` or `kosm clean` against the config project.
+/// Runs `kosm add`, `kosm remove`, `kosm update` or `kosm clean` against the config project, or
+/// the first three against the project in the working directory, when it holds one and no
+/// `--config` is given: they work on its runner folder, then write its pins back.
 fn runConfigCommand(init: std.process.Init, builds: Builds, command: Command, config_command: ConfigCommand, stderr: *std.Io.Writer) !u8 {
-    const config = try configPath(init, config_command.config, stderr) orelse return 1;
     var stdout_buffer: [1024]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &stdout_buffer);
     defer stdout.interface.flush() catch {};
+    if (config_command.config == null and command != .clean) {
+        var found_context: Context = .{ .io = init.io, .arena = init.arena.allocator(), .config = "", .stdout = &stdout.interface, .stderr = stderr };
+        const found = project.inWorkingDirectory(found_context, init.environ_map) catch |err| switch (err) {
+            error.Failed => return 1,
+            else => |other| return other,
+        };
+        if (found) |working| return runProjectCommand(init, builds, command, config_command, working, &found_context, stderr);
+    }
+    const config = try configPath(init, config_command.config, stderr) orelse return 1;
     var context = try builds.context(init, config, &stdout.interface, stderr) orelse return 1;
     context.show_build_output = true;
     const result = switch (command) {
@@ -345,6 +394,33 @@ fn runConfigCommand(init: std.process.Init, builds: Builds, command: Command, co
     };
     // Updating is when kosm is brought up to date, so its completions are too.
     if (command == .update) try completions.install(init.io, init.arena.allocator(), init.environ_map, &stdout.interface, stderr);
+    return 0;
+}
+
+/// `kosm add`, `kosm remove` or `kosm update` on `working`'s runner folder, then its pins
+/// written back into its `kosm.zon`; a failure leaves `kosm.zon` as it was.
+fn runProjectCommand(init: std.process.Init, builds: Builds, command: Command, config_command: ConfigCommand, working: project.Project, found_context: *Context, stderr: *std.Io.Writer) !u8 {
+    found_context.config = working.runner;
+    project.prepare(found_context.*, working) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    var context = try builds.context(init, working.runner, found_context.stdout, stderr) orelse return 1;
+    context.show_build_output = true;
+    const result = switch (command) {
+        .add => package_commands.add(context, config_command.argument.?),
+        .remove => package_commands.remove(context, config_command.argument.?),
+        .update => package_commands.update(context, config_command.argument),
+        else => unreachable, // runConfigCommand passes only the three above.
+    };
+    result catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    project.savePins(found_context.*, working) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
     return 0;
 }
 
@@ -777,6 +853,7 @@ test {
     std.testing.refAllDecls(clean_command);
     std.testing.refAllDecls(build_command);
     std.testing.refAllDecls(scripts);
+    std.testing.refAllDecls(project);
     std.testing.refAllDecls(complete_command);
     std.testing.refAllDecls(completions);
     std.testing.refAllDecls(relay_command);

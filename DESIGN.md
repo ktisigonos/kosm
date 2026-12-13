@@ -71,6 +71,7 @@ there is undecided, so ask.
 
 ## Rules for apps
 
+- An app's file paths start with `~/` or `/`, or are relative to the applied kosmos' folder, so a project's files land in the project.
 - A field mirroring a program's setting keeps the program's name, in Zig casing (`kitty_mod`). Null means "not written; the program's default applies".
 - `from(theme)` fills fields from the theme; an `App{}` without `from` writes nothing. Fields derived from another field of the same app (an inactive color from the active one) are null until `apply`, so assigning the source still flows into them and assigning the derived one still wins.
 - A program's separate opacity setting follows its background's alpha; the background is one color with alpha, never a color plus an opacity value.
@@ -105,6 +106,13 @@ there is undecided, so ask.
 - A package may be written through a frontend: its repository holds a root script (`root.lua`) and no `root.zig`, beside the one-line `build.zig` and the `build.zig.zon` every package has, which depends on kosm and on the package of its language. Its root gives one app, adapter, frontend, modifier, palette style, variation family or kosmos, or values for building on (a look, a base), which its frontend tells from what the script returns; the package's own build generates its Zig module, as a config's build does for `apps/`, so Zig kosmoi and packages use it like any other, and it uses Zig packages' types like any script app. A kosmos there is the package's own, applied and built on by the package's name like a Zig package's `kosmos()`. Its script is found when kosm runs through the package's folder, also when the config reaches the package only through another one. `kosm new package <name> [--language <frontend>]` scaffolds one, holding an app, in a folder of its own in the working directory, pinning kosm and the frontend's package as the config does.
 - A build holds one copy of each package: what a config (or a package built on its own) lists itself wins over the copy a package pins, and packages pinning different copies of a package it doesn't list fail the build naming them.
 - Zig is pinned to a tagged release, never master.
+
+## Projects
+
+- A **project** (a website's theme, a game's UI) keeps its own kosmos in its repository: `kosm.lua`, and beside it `kosm.zon`, its package pins written as a config's `build.zig.zon` writes them. `kosm add`, `remove` and `update` run in the project's folder edit its `kosm.zon`.
+- The project holds no build files: kosm builds its runner in a folder of its cache keyed by the project's path, from those pins alone and never the user's config, so it builds the same for anyone.
+- Kosm never looks outside the config by default. A target starting `./`, `../`, `/` or `~`, or exactly `.`, is a project: a folder holding `kosm.lua`, or a kosmos file itself, with `kosm.zon` beside it. A bare name is always a kosmos of the config.
+- A project's kosmos is a script kosmos like any other: its relative paths start from its own folder (a script linked into a config's `kosmoi/` has its folder where the link points), it picks its look through a parameter of its own (`--look everforest`), and `--diff` works as for any kosmos. Applying a project never makes it the current kosmos.
 
 ## Kosmoi, apps and adapters written through a frontend
 

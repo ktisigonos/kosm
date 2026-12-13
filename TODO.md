@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n3. Project files**
-  - Do: in kosm, `kosm apply <path>` as above: find `kosm.lua` and `kosm.zon`, generate the runner's build in the cache from the pins, run the script through it, `--look`, `--diff`. `kosm add`/`remove`/`update` inside a project (where `kosm.zon` is found in the working directory) edit its `kosm.zon`. `kosm new project` is not needed yet.
-  - Done when: a test project in a temporary directory with an app and a look package applies there by path, a bare name still means the config's kosmos, and CLI tests cover the path forms.
-
 - **23n4. Offer missing official packages**
   - Do: when a project (or a config's kosmos) names a `kosm_*` package it does not pin, and stdin and stderr are a terminal, ask `add kosm_x from git+https://git.nnstdios.com/ktisigonos/kosm_x? [y/N]` and on yes pin it as `kosm add` would, then go on; without a terminal, or on no, fail naming the exact `kosm add` command.
   - Done when: a test covers both the non-terminal failure and the pin written on yes.

@@ -449,3 +449,36 @@ fields.
   in the Lua Krystallos.
 - `kosm_look` is an official package now (kosm's `build.zig`), so `kosm init` adds it and a
   script can name `kosm_look.Look`.
+
+### 23n3. Project files
+
+- A project's runner folder is `$XDG_CACHE_HOME/kosm/projects/<Wyhash of the project's real
+  path>/` (else `~/.cache/...`): kosm writes the config's `build.zig`, a `build.zig.zon` that
+  is `kosm.zon` plus `.name = .kosm_project`, a fingerprint derived from the path (so it never
+  changes), `.minimum_zig_version` and `.paths`, a `packages.zon` derived from the pins' urls
+  (`?ref=x` is the ref to follow), and `kosmoi/project.<extension>` linking to the project's
+  kosmos. A file is rewritten only when its bytes change.
+- `kosm.zon` is `.{ .dependencies = .{ ... } }`, entries exactly as `zig fetch --save` writes
+  them; other fields are kept. A `.path` pin is refused (it would be relative to the cache
+  folder); pin a url instead (`zig fetch <folder>` gives one).
+- The project's kosmos is applied as `project`, so messages read `kosmos 'project':
+  kosmoi/project.lua:3: ...`, the link's path rather than the project's. Worth a follow-up if it
+  confuses.
+- A script reached through a link has its folder where the link points (runtime and build),
+  so a project's relative paths start in the project. This also applies to a config's kosmos
+  scripts that are links.
+- New rule: an app's relative file path (formerly an error) starts at the applied kosmos'
+  folder: the applied script's for a script chain, the Zig kosmos' own otherwise. This is how
+  a project's script says `directory = "."` for Starlight. `DESIGN.md` says so under "Rules
+  for apps".
+- The runner runs without `--config`, so a project apply is never recorded as `kosm current`
+  and announces nothing to applies of the config; images it reads are not cached either.
+- `--look <name>` is no flag of kosm's: it is an ordinary parameter of the project's kosmos
+  (`kosm.takes(Params, ...)` with `look = kosm.text("krystallos")`), which the script turns
+  into a package with `_G["kosm_" .. params.look]`. A name not pinned fails as an undefined
+  global, naming the script's line. This keeps kosm core free of looks.
+- `kosm apply <path> --config dir` is refused. `kosm add`/`remove`/`update` work on a project
+  when the working directory's `kosm.zon` has `.dependencies` (a config's `kosm.zon` has none)
+  and no `--config` is given: they run on the runner folder, then copy its `.dependencies`
+  back into `kosm.zon`, keeping its other bytes. `kosm clean` stays config-only.
+- `kosm colors <path>` and `kosm doctor <path>` work the same way, as they share apply's code.
