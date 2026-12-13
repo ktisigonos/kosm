@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n7. The wiki**
-  - Do: in the tachytome-wiki repo, add `kosm.lua` (wears `kosm_krystallos` on `kosm_starlight` through `fromLook`, its `kosm.css` path and font) and `kosm.zon` (pins from the local commits). Do not apply for real; the human runs it.
-  - Done when: from the wiki repo, `kosm apply . --diff` shows its `kosm.css` in Krystallos and touches nothing under `~/.config/kosm`; then list for the human the repos to create and push, in order.
-
 - **21l. Pick a suggestion for a misspelled command or kosmos** `ASK` (later)
   - Do: when a kosmos name is misspelled and stdin and stderr are a terminal, offer the closest names (up to 3) numbered, picked by typing its number (the human prefers 1/2/3 over letters), and apply the one picked; without a terminal, fail in one line as today. Propose the prompt (its look, how a choice is typed, cancelling) first. `kosm apply` of a Zig kosmos is the easy part (the check runs in the command line before building); names the runner of scripts checks (a script, its variants, `--on`, a script's `base`) need it to hand its suggestions back to the command line, or to prompt itself. Decide whether `kosm build`, `colors` and `list` prompt too. A misspelled command, which suggests the closest commands, offers its fix through the same prompt, so `kosm appy pesonal` can offer `apply`, then `personal`, and run it.
   - Done when: the human has agreed on the prompt, and picking a suggestion applies that kosmos, under a test.

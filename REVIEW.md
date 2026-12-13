@@ -538,3 +538,18 @@ fields.
   same way, their looks plain data. `kosm apply personal --diff` is byte-identical to the
   original's, and so are personal.light, .everforest, .og_steam.full, .catppuccin, .nord,
   og_steam, everforest.light, krystallos and krystallos.light against their new names.
+
+### 23n7. The wiki
+
+- tachytome-wiki 1fbc57e: `kosm.lua` takes `--look <name>` (default `krystallos`), wears
+  `kosm_<name>`'s `look` through `kosm_starlight.fromLook` and its `light_look`'s theme for
+  light mode, with `directory = "."` and the font `Maple Mono`, the family the site's
+  `@font-face` declares (the look's `Maple Mono NFP` is the desktop's). It has no comments,
+  as the wiki's code style asks. `kosm.zon` pins kosm, kosm_lua, kosm_look, kosm_krystallos
+  and kosm_starlight.
+- `kosm apply . --diff` from the wiki shows only `src/styles/kosm/kosm.css` gaining the font:
+  the dark and light files already hold Krystallos. Nothing under `~/.config/kosm` changed.
+  `custom.css` still sets `--sl-font` after kosm.css, to the same family; drop it there once
+  the font comes from kosm.
+- Rough edge: a project apply prints `created .luarc.json`, which lands in the runner's cache
+  folder, not the project, so it says nothing useful there.
