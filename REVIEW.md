@@ -499,3 +499,11 @@ fields.
   name is offered from the official forge, so a third-party package of that prefix gets the
   wrong url offered; the error still names the command to run.
 - In a project the added pin is written back into `kosm.zon` before the runner builds.
+
+### 23n5. kosm_starlight wears a look
+
+- `fromLook(look)` (kosm_starlight 6d1065b) sets `font` to the look's first family and copies
+  `rounding` and `border_size`; null stays Starlight's. `font_mono` is left alone: a look's
+  family list is not marked monospace or not, so code keeps Starlight's monospace unless set.
+- Border colors are not mapped: Starlight's borders are its grays, which the scheme already
+  derives from the theme.
