@@ -507,3 +507,34 @@ fields.
   family list is not marked monospace or not, so code keeps Starlight's monospace unless set.
 - Border colors are not mapped: Starlight's borders are its grays, which the scheme already
   derives from the theme.
+
+### 23n6. kosm_krystallos and kosm_krystallos_base
+
+- `kosm_krystallos` (481e9e1) exports `look` and `light_look` as `kosm_look.Look`, from the
+  values of the config's `krystallos.lua`, nothing else. `kosm_krystallos_base` (9eaa335)
+  exports `from(apps)`, taking a `kosm_base.Base` and returning `{ base = apps }` with
+  Krystallos' changes in `apps.theme`, plus `kosmos` and `light` (Krystallos alone, the old
+  `kosm apply krystallos` and `krystallos.light`, now `kosm apply kosm_krystallos_base` and
+  `kosm_krystallos_base.light`).
+- Shared design values moved: only the shadow colors. Hyprland's shadow color was set by the
+  tweak to the borders' colors; `kosm_look.Values.shadow` now has `active` and `inactive`
+  (null: each app's own; inactive null: the active one dimmed), `kosm_base` hands them to
+  Hyprland (the only base app with shadow colors), and Krystallos sets them to its borders'.
+  Everything else stays a change of one app: the blur variant's colors and settings, dimming,
+  wobble and motion blur are Hyprland's alone, the cursor styles differ per terminal, and the
+  ungroupable border colors have no counterpart elsewhere.
+- Blender's darker accent used to change the look's copy of the theme. `from(apps)` reads
+  `apps.theme`, a reference, so the change now darkens a `theme:copy()`; changing the
+  reference leaked the darker accent into Oh My Posh, which personal builds afterwards.
+- Hyprland's splash fonts come from Krystallos' fonts in `from(apps)` (the base's apps carry no
+  fonts); a kosmos wearing Krystallos' changes on another look's fonts gets Krystallos' list.
+- `kosm_base` now pins the `kosm_lua` the config pins (68c57f2), as `kosm_krystallos` does;
+  the config keeps its newer `kosm_cursor` and `kosm_icons` pins.
+- The config edit (scratch, verified): pin `kosm_look`, `kosm_krystallos`,
+  `kosm_krystallos_base` and the new `kosm_base`; delete `kosmoi/krystallos.lua`; personal hands
+  its keyboard and editor through `base:setSettings`, then applies the look's changes by name
+  (`kosm_krystallos_base.from`, `everforest.from`, `og_steam.from`, none for Catppuccin), then
+  its own; everforest.lua and og_steam.lua keep their tweaks as an exported `from(apps)` the
+  same way, their looks plain data. `kosm apply personal --diff` is byte-identical to the
+  original's, and so are personal.light, .everforest, .og_steam.full, .catppuccin, .nord,
+  og_steam, everforest.light, krystallos and krystallos.light against their new names.

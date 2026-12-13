@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n6. `kosm_krystallos` and `kosm_krystallos_base`**
-  - Do: create both local repos as Lua packages (a root script, the one-line `build.zig`, a `build.zig.zon`). `kosm_krystallos` (kosm, `kosm_lua`, `kosm_look`) exports the look (palette, mode, fonts, values; the light palette as a `light_look`) from `~/.config/kosm/kosmoi/krystallos.lua`; `kosm_krystallos_base` (that, plus `kosm_base`) exports the per-app changes (`tweaks.*` there; any tweak that is really a shared design value, such as a blur color or a border style, becomes a look value in `kosm_look.Values` and is handed to every app having that setting, so only app-specific changes stay) and a `from(apps)`/kosmos wearing them on the base. Do not edit `~/.config/kosm`: give the human the exact edit to pin both and point `personal` at them.
-  - Done when: both packages' builds pass, and a scratch copy of the human's config pinning them gives the same `kosm apply personal --diff` as the original.
-
 - **23n7. The wiki**
   - Do: in the tachytome-wiki repo, add `kosm.lua` (wears `kosm_krystallos` on `kosm_starlight` through `fromLook`, its `kosm.css` path and font) and `kosm.zon` (pins from the local commits). Do not apply for real; the human runs it.
   - Done when: from the wiki repo, `kosm apply . --diff` shows its `kosm.css` in Krystallos and touches nothing under `~/.config/kosm`; then list for the human the repos to create and push, in order.
