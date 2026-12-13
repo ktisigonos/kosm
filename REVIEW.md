@@ -431,3 +431,21 @@ fields.
   knows none; `kosm_base`'s README keeps the table of which of its apps take each value.
 - A small test of `BorderColor.resolve` was added in `Values.zig`, as its other tests live in
   `kosm_base` with the apps.
+
+### 23n2. `kosm_base` wears a `kosm_look.Look`
+
+- `kosm_base` `b48aebb` pins `kosm_look` `58c1bb9` and now kosm `55012a9` too (was `d00140f`),
+  the same kosm as `kosm_look` and your config. `base.Look`, `Fonts`, `Values` and `Mapping` are
+  re-exports of `kosm_look`'s.
+- Keyboard and editor are `kosm_base.Settings` (`keyboard`, `editor`), handed over by
+  `base.setSettings(settings)` after `from` (in Lua `base:setSettings({ ... })`), as `from`'s
+  arguments stay `(look, apps)`. A field on `Base` would not reach the apps, which are built by
+  then.
+- The tests of `tweak` are gone; one checks `setSettings` (set, unset, app left out), another that
+  `fromTheme` hands out the look's fonts and values with the run-time theme.
+- krystallos-zig `ba4142a`: its look has no `tweak`; its private `from` calls `kosm_base.from`, then
+  the same per-app changes. It had fallen behind kosm_base (its `blur_behind` was a bool), so
+  its app pins now follow kosm_base's and `blur_behind` is `{ enabled, size 20, passes 4 }` as
+  in the Lua Krystallos.
+- `kosm_look` is an official package now (kosm's `build.zig`), so `kosm init` adds it and a
+  script can name `kosm_look.Look`.

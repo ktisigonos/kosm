@@ -46,6 +46,7 @@ const official_packages = [_][]const u8{
     "kosm_kde",
     "kosm_keyvalues",
     "kosm_kitty",
+    "kosm_look",
     "kosm_lua",
     "kosm_nvim",
     "kosm_ohmyposh",

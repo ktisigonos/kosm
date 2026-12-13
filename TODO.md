@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n2. `kosm_base` wears a `kosm_look.Look`**
-  - Do: `kosm_base` depends on `kosm_look` (by path or `git archive` + `zig fetch` of the local commit, as for unpushed commits) and re-exports its types for existing users. `Base.from(look, apps)` and `fromTheme` take a `kosm_look.Look`; the per-app changes a look made through `tweak` are made by the look's `_base` package after `from`. Move `krystallos-zig`'s tweaks the same way so it still builds (it depends on both, or splits later).
-  - Done when: `kosm_base`'s tests pass, and `krystallos-zig` builds against it.
-
 - **23n3. Project files**
   - Do: in kosm, `kosm apply <path>` as above: find `kosm.lua` and `kosm.zon`, generate the runner's build in the cache from the pins, run the script through it, `--look`, `--diff`. `kosm add`/`remove`/`update` inside a project (where `kosm.zon` is found in the working directory) edit its `kosm.zon`. `kosm new project` is not needed yet.
   - Done when: a test project in a temporary directory with an app and a look package applies there by path, a bare name still means the config's kosmos, and CLI tests cover the path forms.
