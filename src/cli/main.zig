@@ -21,6 +21,7 @@ const completions = @import("completions.zig");
 const new_command = @import("new.zig");
 const scripts = @import("scripts.zig");
 const project = @import("project.zig");
+const missing_packages = @import("missing_packages.zig");
 const known_kosmoi = @import("known_kosmoi.zig");
 const source_command = @import("source.zig");
 const relay_command = @import("relay.zig");
@@ -218,6 +219,11 @@ fn runApply(init: std.process.Init, builds: Builds, typed: Apply, stderr: *std.I
 
     var context = try builds.context(init, config, stderr, stderr) orelse return 1;
     context.show_build_output = true;
+    const named = missing_packages.namedByKosmos(context, command.kosmos) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    if (!try offerMissing(init, context, named, try arena.print("kosmos '{s}'", .{command.kosmos}))) return 1;
     const is_script = scripts.isScript(context, command.kosmos) catch |err| switch (err) {
         error.Failed => return 1,
         else => |other| return other,
@@ -287,6 +293,15 @@ fn runProjectApply(init: std.process.Init, builds: Builds, command: Apply, stder
     };
     var context = try builds.context(init, found.runner, stderr, stderr) orelse return 1;
     context.show_build_output = true;
+    const named = missing_packages.namedByFile(context, found.script) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    if (!try offerMissing(init, context, named, found.script)) return 1;
+    project.savePins(found_context, found) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
     if (!try prepareScripts(context)) return 1;
     const runner = try std.Io.Dir.path.join(arena, &.{ found.runner, scripts.runner_path });
     const runner_arguments = try std.mem.concat(arena, []const u8, &.{ &.{ runner, project.kosmos_name }, command.runner_arguments });
@@ -300,6 +315,25 @@ fn runProjectApply(init: std.process.Init, builds: Builds, command: Apply, stder
     const err = std.process.replace(init.io, .{ .argv = runner_arguments, .environ_map = environ });
     try stderr.print("error: cannot run {s}: {s}\n", .{ runner, @errorName(err) });
     return 1;
+}
+
+/// Offers the packages of `names` that `context`'s manifest does not pin, which `origin` names,
+/// asking on a terminal (stdin and stderr) and failing naming `kosm add` otherwise; false after
+/// failing. A manifest that cannot be read is left to the build to report.
+fn offerMissing(init: std.process.Init, context: Context, names: []const []const u8, origin: []const u8) !bool {
+    if (names.len == 0) return true;
+    const path = try std.Io.Dir.path.join(context.arena, &.{ context.config, "build.zig.zon" });
+    const source = std.Io.Dir.cwd().readFileAllocOptions(init.io, path, context.arena, .limited(1024 * 1024), .of(u8), 0) catch return true;
+    const missing = missing_packages.unpinned(context.arena, source, names) catch return true;
+    if (missing.len == 0) return true;
+    const interactive = (std.Io.File.stdin().isTty(init.io) catch false) and (std.Io.File.stderr().isTty(init.io) catch false);
+    var buffer: [256]u8 = undefined;
+    var stdin = std.Io.File.stdin().readerStreaming(init.io, &buffer);
+    missing_packages.offer(context, missing, origin, if (interactive) &stdin.interface else null, kosm_package.repositories) catch |err| switch (err) {
+        error.Failed => return false,
+        else => |other| return other,
+    };
+    return true;
 }
 
 /// Says an apply starts now, before anything is built, so that of two `kosm apply`s the one
@@ -854,6 +888,7 @@ test {
     std.testing.refAllDecls(build_command);
     std.testing.refAllDecls(scripts);
     std.testing.refAllDecls(project);
+    std.testing.refAllDecls(missing_packages);
     std.testing.refAllDecls(complete_command);
     std.testing.refAllDecls(completions);
     std.testing.refAllDecls(relay_command);

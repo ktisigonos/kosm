@@ -482,3 +482,20 @@ fields.
   and no `--config` is given: they run on the runner folder, then copy its `.dependencies`
   back into `kosm.zon`, keeping its other bytes. `kosm clean` stays config-only.
 - `kosm colors <path>` and `kosm doctor <path>` work the same way, as they share apply's code.
+
+### 23n4. Offer missing official packages
+
+- What "names a package" means: in a Zig file, an `@import("kosm_<name>")`; in any other
+  language (kosm core knows none), a word `kosm_<name>` followed by `.` or `/`, a namespace
+  (`kosm_frost.look()`) or a place (`~~kosm_frost/`), so prose (`kosm_base's defaults`) names
+  none. A name followed by `.` inside a comment still counts. Applying a package's own kosmos
+  (`kosm apply kosm_frost`) names it when no file of the config gives that name.
+- For a config's kosmos the files scanned are `kosmoi/<name>.*` and the files directly in
+  `kosmoi/<name>/`; for a project, its kosmos file. Pinned means listed in the config's (or the
+  runner folder's) `build.zig.zon`; a package reached only through another one is not pinned.
+- The question goes to stderr, the answer is read from stdin, only when both are terminals;
+  `y` or `yes` (any case) adds, anything else, or end of input, fails with
+  `<origin> names kosm_x, which is not pinned; add it with: kosm add <url>`. Any `kosm_*`
+  name is offered from the official forge, so a third-party package of that prefix gets the
+  wrong url offered; the error still names the command to run.
+- In a project the added pin is written back into `kosm.zon` before the runner builds.

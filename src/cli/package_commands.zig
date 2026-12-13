@@ -694,3 +694,38 @@ test "a package built on its own gives its dependencies its own copy of kosm" {
     if (!built.term.success()) std.debug.print("{s}\n", .{built.stderr});
     try testing.expect(built.term.success());
 }
+
+test "a missing package offered on a terminal is pinned on yes, as kosm add pins it" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    // A folder named as the package, so the offer's url is the folders' prefix and the name.
+    try fixture.tmp.dir.createDirPath(testing.io, "official/kosm_probe");
+    var folder = try fixture.tmp.dir.openDir(testing.io, "official/kosm_probe", .{});
+    defer folder.close(testing.io);
+    try folder.writeFile(testing.io, .{ .sub_path = "build.zig.zon", .data = try arena.print(
+        \\.{{ .name = .kosm_probe, .version = "0.0.0", .fingerprint = 0x{x}, .minimum_zig_version = "0.17.0", .paths = .{{""}} }}
+        \\
+    , .{manifest.fingerprint(testing.io, "kosm_probe")}) });
+    try folder.writeFile(testing.io, .{ .sub_path = "build.zig", .data =
+        \\const std = @import("std");
+        \\pub fn build(b: *std.Build) void {
+        \\    _ = b.standardTargetOptions(.{});
+        \\    _ = b.standardOptimizeOption(.{});
+        \\    const module = b.addModule("kosm_probe", .{ .root_source_file = b.path("root.zig") });
+        \\    module.addImport("kosm", b.createModule(.{ .root_source_file = b.path("kosm_stub.zig") }));
+        \\}
+        \\
+    });
+    try folder.writeFile(testing.io, .{ .sub_path = "kosm_stub.zig", .data = "" });
+    try folder.writeFile(testing.io, .{ .sub_path = "root.zig", .data = adapterRoot("probe") });
+
+    var answers: std.Io.Reader = .fixed("y\n");
+    const repositories = try arena.print("{s}/official/", .{fixture.root});
+    try @import("missing_packages.zig").offer(fixture.context(), &.{"kosm_probe"}, "kosmoi/site.lua", &answers, repositories);
+    try testing.expect(std.mem.startsWith(u8, fixture.stderr.written(), "kosmoi/site.lua names kosm_probe, which is not pinned; add kosm_probe from "));
+    try testing.expect(std.mem.find(u8, (try fixture.read("build.zig.zon")).?, ".kosm_probe = .{") != null);
+    try testing.expect(std.mem.find(u8, (try fixture.read(Packages.file_name)).?, ".kosm_probe = .{ .url = \"") != null);
+    try testing.expect(std.mem.endsWith(u8, fixture.stdout.written(), "added kosm_probe\n"));
+}

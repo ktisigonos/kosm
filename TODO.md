@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n4. Offer missing official packages**
-  - Do: when a project (or a config's kosmos) names a `kosm_*` package it does not pin, and stdin and stderr are a terminal, ask `add kosm_x from git+https://git.nnstdios.com/ktisigonos/kosm_x? [y/N]` and on yes pin it as `kosm add` would, then go on; without a terminal, or on no, fail naming the exact `kosm add` command.
-  - Done when: a test covers both the non-terminal failure and the pin written on yes.
-
 - **23n5. `kosm_starlight` wears a look**
   - Do: `kosm_starlight` depends on `kosm_look` and gains `fromLook(look)`: its colors from the theme as `from` does, plus its font and rounding (and borders if the look's values give them) from the look.
   - Done when: a test shows `fromLook` filling the font and rounding.
