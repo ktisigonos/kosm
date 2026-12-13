@@ -31,7 +31,7 @@ pub fn kosmos() base.Base {
         .counter_strike,
         .counter_strike_2,
         .hyprmouse,
-        .ohmyposh,
+        .oh_my_posh,
         .qtct,
         .tuios,
         .vicinae,

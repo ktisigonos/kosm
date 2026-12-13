@@ -208,7 +208,7 @@ fields.
 - `kosm_qtct`: one app for qt5ct and qt6ct: generates `colors/kosm.conf` for each (21 roles,
   plus Qt 6.6's accent for qt6ct) and sets `color_scheme_path` and `custom_palette` in each
   config. Fonts are left out: qt5ct and qt6ct store serialized QFonts their own window writes.
-- `kosm_ohmyposh`: replaces the `palette` object of a prompt config (JSON or TOML) with named
+- `kosm_oh_my_posh`: replaces the `palette` object of a prompt config (JSON or TOML) with named
   colors, which segments use as `p:<name>` (checked with `oh-my-posh print` in a temp dir).
   Your prompt layout stays yours. **Krystallos does not use it yet**: your `Ricer.json` has
   no `palette` and still has Ricer's colors inlined, and the edit fails without one. Converting
@@ -418,8 +418,8 @@ fields.
 - Every Zig command ran with Zig 0.17.1 (`~/.zvm/0.17.1`): the `zig` on your PATH is now a
   0.18 master build (installed 2026-12-13), which fails on kosm's code. Your `kosm` also
   runs whichever `zig` is first on PATH, so switch zvm back to 0.17 before using it.
-- Your `kosmoi/personal/root.lua` sets `app.streaming = true` in `tweaks.ohmyposh`, but
-  `kosm_ohmyposh`'s `streaming` is milliseconds (`?u32`), so `kosm apply personal` fails today
+- Your `kosmoi/personal/root.lua` sets `app.streaming = true` in `tweaks.oh_my_posh`, but
+  `kosm_oh_my_posh`'s `streaming` is milliseconds (`?u32`), so `kosm apply personal` fails today
   before anything of 23n. The scratch copies used to compare diffs set it to 100 (`from`'s own
   default); your config is untouched.
 

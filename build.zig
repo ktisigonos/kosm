@@ -49,7 +49,7 @@ const official_packages = [_][]const u8{
     "kosm_look",
     "kosm_lua",
     "kosm_nvim",
-    "kosm_ohmyposh",
+    "kosm_oh_my_posh",
     "kosm_qtct",
     "kosm_toml",
     "kosm_tuios",
