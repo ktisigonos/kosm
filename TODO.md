@@ -52,9 +52,41 @@ Steps 23b-23l come from a review of kosm with the human (2026-11-24), in the ord
   - Do: a theme is one mode, but some programs show both and switch on their own (Starlight's toggle, anything following `prefers-color-scheme`). Let a theme hold its counterpart in the other mode, so a look gives both (Krystallos' `look` and `light_look` as one theme) and an app writing both reads each from the theme. A theme without a counterpart has none, and the app writes only its own mode, leaving the program's default for the other. Propose how a theme holds and builds its counterpart (a field, the input, the levels redone for each), how a look and `--set` reach either, and how `kosm colors` shows them. Then `kosm_starlight`'s `from` fills `light` and `dark` from it, instead of only the theme's own mode.
   - Done when: the human agreed on the shape, Krystallos gives both modes in one look, and `kosm_starlight` writes both from one theme, under a test.
 
-- **23n. A kosm config inside a project** `ASK` `PLAN FIRST`
-  - Do: kosm can rice what a project builds, not only the system: a website's theme, a game's UI. The project keeps its own values (where its files are, its font) in its repo, and the user picks the look: `kosm apply starlight krystallos ./` from the project. Today `--config` takes a whole config project (a Zig project with its own packages and runner), and a look in the user's config (the Lua Krystallos) cannot be worn by another config, only one in a package. Propose how a project holds its kosm settings (a single script or a small folder, found from the working directory or a given path), how it reaches the packages it names without a build of its own, and how a look from the user's config, or a package, is worn on the project's apps.
-  - Done when: the human agreed on the shape, and from the tachytome-wiki repo one command writes its `kosm.css` in the user's Krystallos without touching `~/.config/kosm`.
+Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided with the human (2026-12-13). Do them in order without asking again; the human creates the new repos' remotes and does every push at the end, so commit locally only (no pushes, not even of existing package repos, until the human says so).
+- A **project** keeps its own kosm file in its repo: `kosm.lua` (a script kosmos) and `kosm.zon` beside it (its package pins, as a config's `build.zig.zon`; `kosm add`/`remove`/`update` run inside the project edit it). The project folder holds no build files; kosm builds its runner in a cache folder keyed by the project's path.
+- kosm never looks outside the config by default: `kosm apply <path>` (a target starting `./`, `../`, `/` or `~`, or exactly `.`) is a project (a folder holding `kosm.lua`, or the file itself); a bare name is always a kosmos of the config, as today. `--look <name>` picks the look the project wears (a pinned look package), else the file's own default. Relative paths in the script stay relative to its folder; `--diff` works as usual. CLI: `kosm apply .`, `kosm apply ./docs/kosm.lua --look everforest`.
+- A project's runner holds only what its `kosm.zon` pins (e.g. `kosm`, `kosm_lua`, `kosm_look`, `kosm_starlight`, `kosm_krystallos`), never the user's config, so it builds the same for anyone.
+- **Looks become plain data in `kosm_look`**, which depends only on `kosm`. A look's per-app changes of the official base live in a second package: `kosm_<look>` (theme, fonts, values; what projects pin) and `kosm_<look>_base` (depends on `kosm_<look>` and `kosm_base`; what a config pins). No wrapper type, no separate exported tweak.
+- Starlight (and every project app to come) is its own package, never part of `kosm_base`.
+- Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
+
+- **23n1. `kosm_look`**
+  - Do: create the local repo `../kosm_look` (git init, a package like the others, depending only on kosm). Move `Look`, `Fonts`, `Values` and `Mapping` there from `kosm_base` with their tests; `Look` keeps `theme`, `fonts`, `values`, `default`, `fromTraits`, `fromImage`, and loses `tweak` (it is the only part needing `Base`).
+  - Done when: `zig build test` passes in `kosm_look` with the moved tests counted, and it fetches nothing but kosm.
+
+- **23n2. `kosm_base` wears a `kosm_look.Look`**
+  - Do: `kosm_base` depends on `kosm_look` (by path or `git archive` + `zig fetch` of the local commit, as for unpushed commits) and re-exports its types for existing users. `Base.from(look, apps)` and `fromTheme` take a `kosm_look.Look`; the per-app changes a look made through `tweak` are made by the look's `_base` package after `from`. Move `krystallos-zig`'s tweaks the same way so it still builds (it depends on both, or splits later).
+  - Done when: `kosm_base`'s tests pass, and `krystallos-zig` builds against it.
+
+- **23n3. Project files**
+  - Do: in kosm, `kosm apply <path>` as above: find `kosm.lua` and `kosm.zon`, generate the runner's build in the cache from the pins, run the script through it, `--look`, `--diff`. `kosm add`/`remove`/`update` inside a project (where `kosm.zon` is found in the working directory) edit its `kosm.zon`. `kosm new project` is not needed yet.
+  - Done when: a test project in a temporary directory with an app and a look package applies there by path, a bare name still means the config's kosmos, and CLI tests cover the path forms.
+
+- **23n4. Offer missing official packages**
+  - Do: when a project (or a config's kosmos) names a `kosm_*` package it does not pin, and stdin and stderr are a terminal, ask `add kosm_x from git+https://git.nnstdios.com/ktisigonos/kosm_x? [y/N]` and on yes pin it as `kosm add` would, then go on; without a terminal, or on no, fail naming the exact `kosm add` command.
+  - Done when: a test covers both the non-terminal failure and the pin written on yes.
+
+- **23n5. `kosm_starlight` wears a look**
+  - Do: `kosm_starlight` depends on `kosm_look` and gains `fromLook(look)`: its colors from the theme as `from` does, plus its font and rounding (and borders if the look's values give them) from the look.
+  - Done when: a test shows `fromLook` filling the font and rounding.
+
+- **23n6. `kosm_krystallos` and `kosm_krystallos_base`**
+  - Do: create both local repos as Lua packages (a root script, the one-line `build.zig`, a `build.zig.zon`). `kosm_krystallos` (kosm, `kosm_lua`, `kosm_look`) exports the look (palette, mode, fonts, values; the light palette as a `light_look`) from `~/.config/kosm/kosmoi/krystallos.lua`; `kosm_krystallos_base` (that, plus `kosm_base`) exports the per-app changes (`tweaks.*` there) and a `from(apps)`/kosmos wearing them on the base. Do not edit `~/.config/kosm`: give the human the exact edit to pin both and point `personal` at them.
+  - Done when: both packages' builds pass, and a scratch copy of the human's config pinning them gives the same `kosm apply personal --diff` as the original.
+
+- **23n7. The wiki**
+  - Do: in the tachytome-wiki repo, add `kosm.lua` (wears `kosm_krystallos` on `kosm_starlight` through `fromLook`, its `kosm.css` path and font) and `kosm.zon` (pins from the local commits). Do not apply for real; the human runs it.
+  - Done when: from the wiki repo, `kosm apply . --diff` shows its `kosm.css` in Krystallos and touches nothing under `~/.config/kosm`; then list for the human the repos to create and push, in order.
 
 - **21l. Pick a suggestion for a misspelled command or kosmos** `ASK` (later)
   - Do: when a kosmos name is misspelled and stdin and stderr are a terminal, offer the closest names (up to 3) numbered, picked by typing its number (the human prefers 1/2/3 over letters), and apply the one picked; without a terminal, fail in one line as today. Propose the prompt (its look, how a choice is typed, cancelling) first. `kosm apply` of a Zig kosmos is the easy part (the check runs in the command line before building); names the runner of scripts checks (a script, its variants, `--on`, a script's `base`) need it to hand its suggestions back to the command line, or to prompt itself. Decide whether `kosm build`, `colors` and `list` prompt too. A misspelled command, which suggests the closest commands, offers its fix through the same prompt, so `kosm appy pesonal` can offer `apply`, then `personal`, and run it.
