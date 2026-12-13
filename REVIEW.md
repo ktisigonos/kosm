@@ -412,3 +412,22 @@ fields.
 - Your `personal`: `everforest` and `catppuccin` are groups now (`personal.everforest.light_hard`,
   `personal.catppuccin.latte`); `personal.light` stays. `kosm current` may still name an old
   variant until the next apply.
+
+## 23n. Kosm for projects (2026-12-13, while you were out)
+
+- Every Zig command ran with Zig 0.17.1 (`~/.zvm/0.17.1`): the `zig` on your PATH is now a
+  0.18 master build (installed 2026-12-13), which fails on kosm's code. Your `kosm` also
+  runs whichever `zig` is first on PATH, so switch zvm back to 0.17 before using it.
+- Your `kosmoi/personal/root.lua` sets `app.streaming = true` in `tweaks.ohmyposh`, but
+  `kosm_ohmyposh`'s `streaming` is milliseconds (`?u32`), so `kosm apply personal` fails today
+  before anything of 23n. The scratch copies used to compare diffs set it to 100 (`from`'s own
+  default); your config is untouched.
+
+### 23n1. `kosm_look`
+
+- New repository `kosm_look` (fingerprint `0xe8233cf62e6f3539`), pinning kosm `55012a9`, the
+  last pushed kosm commit. It holds `Look`, `Fonts`, `Values` and `Mapping` with their tests.
+- `Values`' doc comments say what a value means instead of listing apps, since the package
+  knows none; `kosm_base`'s README keeps the table of which of its apps take each value.
+- A small test of `BorderColor.resolve` was added in `Values.zig`, as its other tests live in
+  `kosm_base` with the apps.

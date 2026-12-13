@@ -61,10 +61,6 @@ Steps 23n1-23n7: kosm for projects (a website's theme, a game's UI), decided wit
 - Starlight (and every project app to come) is its own package, never part of `kosm_base`.
 - Update `DESIGN.md` in the commit relying on it: a "Projects" section (a path target, its own pins, nothing outside the config searched by default), the look's vocabulary entry (plain data in `kosm_look`; a look's base changes in `kosm_<look>_base`), and `kosm_look` under packages. Update the READMEs of every package touched.
 
-- **23n1. `kosm_look`**
-  - Do: create the local repo `../kosm_look` (git init, a package like the others, depending only on kosm). Move `Look`, `Fonts`, `Values` and `Mapping` there from `kosm_base` with their tests; `Look` keeps `theme`, `fonts`, `values`, `default`, `fromTraits`, `fromImage`, and loses `tweak` (it is the only part needing `Base`). `kosm_look.Values` holds design values only (`cursor` and `icon_theme` included); `keyboard` and `editor` stay in `kosm_base` as its shared system settings (a struct of their own beside the look, handed to apps as `setValues` does today).
-  - Done when: `zig build test` passes in `kosm_look` with the moved tests counted, and it fetches nothing but kosm.
-
 - **23n2. `kosm_base` wears a `kosm_look.Look`**
   - Do: `kosm_base` depends on `kosm_look` (by path or `git archive` + `zig fetch` of the local commit, as for unpushed commits) and re-exports its types for existing users. `Base.from(look, apps)` and `fromTheme` take a `kosm_look.Look`; the per-app changes a look made through `tweak` are made by the look's `_base` package after `from`. Move `krystallos-zig`'s tweaks the same way so it still builds (it depends on both, or splits later).
   - Done when: `kosm_base`'s tests pass, and `krystallos-zig` builds against it.
