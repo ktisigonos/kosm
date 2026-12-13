@@ -443,7 +443,7 @@ fields.
   then.
 - The tests of `tweak` are gone; one checks `setSettings` (set, unset, app left out), another that
   `fromTheme` hands out the look's fonts and values with the run-time theme.
-- krystallos-zig `ba4142a`: its look has no `tweak`; its private `from` calls `kosm_base.from`, then
+- krystallos_zig `ba4142a`: its look has no `tweak`; its private `from` calls `kosm_base.from`, then
   the same per-app changes. It had fallen behind kosm_base (its `blur_behind` was a bool), so
   its app pins now follow kosm_base's and `blur_behind` is `{ enabled, size 20, passes 4 }` as
   in the Lua Krystallos.
@@ -508,14 +508,18 @@ fields.
 - Border colors are not mapped: Starlight's borders are its grays, which the scheme already
   derives from the theme.
 
-### 23n6. kosm_krystallos and kosm_krystallos_base
+### 23n6. krystallos and krystallos_base
 
-- `kosm_krystallos` (481e9e1) exports `look` and `light_look` as `kosm_look.Look`, from the
-  values of the config's `krystallos.lua`, nothing else. `kosm_krystallos_base` (9eaa335)
+- Renamed after review from `kosm_krystallos` and `kosm_krystallos_base`: a look's packages are
+  named for the look; `kosm_` is for packages giving apps, adapters, frontends and kosm's own
+  parts. The commits below predate the rename (krystallos 68d0082, krystallos_base 82a005a).
+  A look package is not offered when a kosmos names it unpinned, since only `kosm_` names are.
+- `krystallos` (481e9e1) exports `look` and `light_look` as `kosm_look.Look`, from the
+  values of the config's `krystallos.lua`, nothing else. `krystallos_base` (9eaa335)
   exports `from(apps)`, taking a `kosm_base.Base` and returning `{ base = apps }` with
   Krystallos' changes in `apps.theme`, plus `kosmos` and `light` (Krystallos alone, the old
-  `kosm apply krystallos` and `krystallos.light`, now `kosm apply kosm_krystallos_base` and
-  `kosm_krystallos_base.light`).
+  `kosm apply krystallos` and `krystallos.light`, now `kosm apply krystallos_base` and
+  `krystallos_base.light`).
 - Shared design values moved: only the shadow colors. Hyprland's shadow color was set by the
   tweak to the borders' colors; `kosm_look.Values.shadow` now has `active` and `inactive`
   (null: each app's own; inactive null: the active one dimmed), `kosm_base` hands them to
@@ -528,12 +532,12 @@ fields.
   reference leaked the darker accent into Oh My Posh, which personal builds afterwards.
 - Hyprland's splash fonts come from Krystallos' fonts in `from(apps)` (the base's apps carry no
   fonts); a kosmos wearing Krystallos' changes on another look's fonts gets Krystallos' list.
-- `kosm_base` now pins the `kosm_lua` the config pins (68c57f2), as `kosm_krystallos` does;
+- `kosm_base` now pins the `kosm_lua` the config pins (68c57f2), as `krystallos` does;
   the config keeps its newer `kosm_cursor` and `kosm_icons` pins.
-- The config edit (scratch, verified): pin `kosm_look`, `kosm_krystallos`,
-  `kosm_krystallos_base` and the new `kosm_base`; delete `kosmoi/krystallos.lua`; personal hands
+- The config edit (scratch, verified): pin `kosm_look`, `krystallos`,
+  `krystallos_base` and the new `kosm_base`; delete `kosmoi/krystallos.lua`; personal hands
   its keyboard and editor through `base:setSettings`, then applies the look's changes by name
-  (`kosm_krystallos_base.from`, `everforest.from`, `og_steam.from`, none for Catppuccin), then
+  (`krystallos_base.from`, `everforest.from`, `og_steam.from`, none for Catppuccin), then
   its own; everforest.lua and og_steam.lua keep their tweaks as an exported `from(apps)` the
   same way, their looks plain data. `kosm apply personal --diff` is byte-identical to the
   original's, and so are personal.light, .everforest, .og_steam.full, .catppuccin, .nord,
@@ -542,10 +546,10 @@ fields.
 ### 23n7. The wiki
 
 - tachytome-wiki 1fbc57e: `kosm.lua` takes `--look <name>` (default `krystallos`), wears
-  `kosm_<name>`'s `look` through `kosm_starlight.fromLook` and its `light_look`'s theme for
+  the package `<name>`'s `look` through `kosm_starlight.fromLook` and its `light_look`'s theme for
   light mode, with `directory = "."` and the font `Maple Mono`, the family the site's
   `@font-face` declares (the look's `Maple Mono NFP` is the desktop's). It has no comments,
-  as the wiki's code style asks. `kosm.zon` pins kosm, kosm_lua, kosm_look, kosm_krystallos
+  as the wiki's code style asks. `kosm.zon` pins kosm, kosm_lua, kosm_look, krystallos
   and kosm_starlight.
 - `kosm apply . --diff` from the wiki shows only `src/styles/kosm/kosm.css` gaining the font:
   the dark and light files already hold Krystallos. Nothing under `~/.config/kosm` changed.

@@ -7,7 +7,7 @@ const std = @import("std");
 
 /// Where the file is: `~/` for the home directory, `~~/` for the config, `~~kosmos/` for the
 /// applied kosmos' folder, `~~<name>/` for a package's or local module's folder
-/// (`~~kosm_krystallos/`), an absolute path, or a relative one. A relative default is relative
+/// (`~~krystallos/`), an absolute path, or a relative one. A relative default is relative
 /// to the applied kosmos' folder, a path given on the command line to the working directory.
 /// Once read, kosm sets this to the absolute path, which any program can open.
 path: []const u8,

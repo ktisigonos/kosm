@@ -18,7 +18,7 @@ folders: []const Folder = &.{},
 
 /// A package's or local module's folder, which `~~<name>/` stands for.
 pub const Folder = struct {
-    /// The name the module is imported by: "kosm_krystallos", "nord".
+    /// The name the module is imported by: "krystallos", "nord".
     name: []const u8,
     /// The absolute path of the folder holding the module's root file.
     path: []const u8,
@@ -85,7 +85,7 @@ const test_places: Places = .{
     .config = "/home/user/.config/kosm",
     .kosmos = "/home/user/.config/kosm/kosmoi/personal",
     .folders = &.{
-        .{ .name = "kosm_krystallos", .path = "/cache/kosm_krystallos" },
+        .{ .name = "krystallos", .path = "/cache/krystallos" },
         .{ .name = "nord", .path = "/home/user/.config/kosm/kosmoi/nord" },
     },
 };
@@ -100,7 +100,7 @@ test "home, config, applied kosmos and named folders, absolute and relative path
     try expectResolved("/home/user/x.jxl", "~/x.jxl");
     try expectResolved("/home/user/.config/kosm/wallpapers/x.jxl", "~~/wallpapers/x.jxl");
     try expectResolved("/home/user/.config/kosm/kosmoi/personal/wallpapers/x.jxl", "~~kosmos/wallpapers/x.jxl");
-    try expectResolved("/cache/kosm_krystallos/wallpapers/glass.jxl", "~~kosm_krystallos/wallpapers/glass.jxl");
+    try expectResolved("/cache/krystallos/wallpapers/glass.jxl", "~~krystallos/wallpapers/glass.jxl");
     try expectResolved("/home/user/.config/kosm/kosmoi/nord/x.jxl", "~~nord/x.jxl");
     try expectResolved("/srv/x.jxl", "/srv/x.jxl");
     try expectResolved("/home/user/.config/kosm/kosmoi/personal/x.lua", "x.lua");
@@ -112,18 +112,18 @@ test "a place alone names its folder" {
     try expectResolved("/home/user", "~");
     try expectResolved("/home/user/.config/kosm", "~~");
     try expectResolved("/home/user/.config/kosm/kosmoi/personal", "~~kosmos/");
-    try expectResolved("/cache/kosm_krystallos", "~~kosm_krystallos");
+    try expectResolved("/cache/krystallos", "~~krystallos");
 }
 
 test "an unknown place is an error naming the folders there are" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~~kosm_krystalos/x.jxl"));
+    try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~~krystalos/x.jxl"));
     try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~user/x.jxl"));
     try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~~kosmosx"));
     try testing.expectEqualStrings(
-        "~~kosm_krystalos/ names no folder kosm knows: use ~/ (home), ~~/ (the config), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder: kosm_krystallos, nord)",
-        try test_places.unknownPlaceMessage(arena.allocator(), "~~kosm_krystalos/x.jxl"),
+        "~~krystalos/ names no folder kosm knows: use ~/ (home), ~~/ (the config), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder: krystallos, nord)",
+        try test_places.unknownPlaceMessage(arena.allocator(), "~~krystalos/x.jxl"),
     );
 }
 

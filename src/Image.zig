@@ -16,7 +16,7 @@ const readability = @import("Image/readability.zig");
 
 /// Where the image is: `~/` for the home directory, `~~/` for the config, `~~kosmos/` for the
 /// applied kosmos' folder, `~~<name>/` for a package's or local module's folder
-/// (`~~kosm_krystallos/`), an absolute path, or a relative one. A relative default is relative
+/// (`~~krystallos/`), an absolute path, or a relative one. A relative default is relative
 /// to the applied kosmos' folder, a path given on the command line to the working directory. A
 /// folder stands for a random picture in it or its subfolders, picked anew on every apply. Once
 /// loaded, kosm sets this to the absolute path of the picture, so a wallpaper can follow it.

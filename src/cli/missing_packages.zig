@@ -140,13 +140,14 @@ test "a script names packages it uses as namespaces or places, never in prose; Z
     const arena = arena_state.allocator();
     const script =
         \\-- kosm_base's defaults stay, and my_kosm_x.y is someone else's.
-        \\local look = kosm_krystallos.look()
+        \\local look = krystallos.look()
+        \\local kitty = kosm_kitty.from(look.theme)
         \\local wallpaper = "~~kosm_frost/snow.jxl"
-        \\return { site = kosm_starlight.fromLook(look), again = kosm_krystallos.look() }
+        \\return { site = kosm_starlight.fromLook(look), kitty = kitty, again = kosm_kitty.from(look.theme) }
     ;
     const found = try named(arena, script, false);
     try testing.expectEqual(3, found.len);
-    try testing.expectEqualStrings("kosm_krystallos", found[0]);
+    try testing.expectEqualStrings("kosm_kitty", found[0]);
     try testing.expectEqualStrings("kosm_frost", found[1]);
     try testing.expectEqualStrings("kosm_starlight", found[2]);
     const zig = try named(arena, "const a = @import(\"kosm_kitty\");\nconst b = @import(\"kosm\");\nconst c = @import(\"std\");\n// kosm_zen.App\n", true);
