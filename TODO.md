@@ -1,6 +1,6 @@
 # TODO
 
-One step at a time, then stop for review (`AGENTS.md`). Decisions taken while the human was away are listed in `REVIEW.md`.
+One step at a time, then stop for review (`agents/general.md`). Decisions taken while the human was away are listed in `REVIEW.md`.
 
 Each step has **Do** (what to build) and **Done when** (how to verify). Markers: `ASK` stop and ask the human first; `PLAN FIRST` post a short plan (files, key types, order) and wait for the go-ahead; `BLOCKED` wait for the named question in `QUESTIONS.md`.
 

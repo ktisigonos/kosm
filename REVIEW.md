@@ -10,7 +10,7 @@ this file once everything in it is reviewed.
   `master`, `origin` set to `https://git.nnstdios.com/ktisigonos/kosm_<name>`. None is pushed, and
   kosm itself is not pushed either.
 - Packages pin kosm and each other by commit and hash. An unpushed commit builds because its
-  archive was fetched into Zig's cache first (`doc/ZIG_NOTES.md`), so never amend or rebase a
+  archive was fetched into Zig's cache first (`agents/languages/zig_notes.md`), so never amend or rebase a
   commit another manifest pins.
 - To publish: create one empty repository per package on the forge, then `git push origin master`
   in kosm and `git push -u origin master` in each package directory. After that
