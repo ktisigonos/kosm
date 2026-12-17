@@ -542,26 +542,42 @@ pub fn Library(comptime roots: []const Root, comptime kosmoi: []const kosmos_cal
 
         /// The name of `T` as a script reaches it (`kosm.Theme.Input`), or its Zig name.
         fn nameOf(comptime T: type) []const u8 {
+            return comptime findName(T);
+        }
+
+        fn findName(comptime T: type) []const u8 {
             @setEvalBranchQuota(branch_quota);
-            inline for (all_roots) |root| {
-                if (comptime findName(root.module, root.name, T, 0)) |name| return name;
+            for (named_types) |named| {
+                if (named.type == T) return named.name;
             }
             return @typeName(T);
         }
 
-        fn findName(comptime Space: type, comptime prefix: []const u8, comptime T: type, comptime depth: usize) ?[]const u8 {
-            if (depth >= max_depth) return null;
+        const NamedType = struct { type: type, name: []const u8 };
+
+        /// Every type the roots declare, with its name, in the order `nameOf` prefers: a space's
+        /// own types before those of the spaces it declares. Walking the roots once, not once per
+        /// type named, keeps the config's build from slowing down with every type it adds.
+        const named_types: []const NamedType = blk: {
+            @setEvalBranchQuota(branch_quota);
+            var found: []const NamedType = &.{};
+            for (all_roots) |root| found = found ++ namedTypes(root.module, root.name, 0);
+            const final = found[0..found.len].*;
+            break :blk &final;
+        };
+
+        fn namedTypes(comptime Space: type, comptime prefix: []const u8, comptime depth: usize) []const NamedType {
+            if (depth >= max_depth) return &.{};
+            comptime var found: []const NamedType = &.{};
             inline for (comptime declNames(Space)) |decl_name| {
                 const decl = @field(Space, decl_name);
-                if (@TypeOf(decl) == type and decl == T) return prefix ++ "." ++ decl_name;
+                if (@TypeOf(decl) == type) found = found ++ .{NamedType{ .type = decl, .name = prefix ++ "." ++ decl_name }};
             }
             inline for (comptime declNames(Space)) |decl_name| {
                 const decl = @field(Space, decl_name);
-                if (@TypeOf(decl) == type and comptime isWalkable(decl)) {
-                    if (comptime findName(decl, prefix ++ "." ++ decl_name, T, depth + 1)) |name| return name;
-                }
+                if (@TypeOf(decl) == type and comptime isWalkable(decl)) found = found ++ namedTypes(decl, prefix ++ "." ++ decl_name, depth + 1);
             }
-            return null;
+            return found;
         }
 
         /// Whether `Space`, a root, declares `name` as a Zig kosmos, which `kosmoi` holds instead.

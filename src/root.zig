@@ -157,6 +157,7 @@ test {
     std.testing.refAllDecls(Reloader);
     std.testing.refAllDecls(Plan);
     std.testing.refAllDecls(@import("parallel_work.zig"));
+    std.testing.refAllDecls(@import("message_arguments.zig"));
     std.testing.refAllDecls(Plan.Edit);
     std.testing.refAllDecls(@import("block.zig"));
     std.testing.refAllDecls(commit);

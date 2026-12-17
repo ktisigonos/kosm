@@ -4,6 +4,7 @@
 const Diagnostics = @This();
 
 const std = @import("std");
+const message_arguments = @import("message_arguments.zig");
 
 /// The kosmos being applied, e.g. "frost.iced".
 kosmos: []const u8 = "",
@@ -24,7 +25,7 @@ pub fn set(diagnostics: *Diagnostics, app: []const u8, file: []const u8, comptim
     diagnostics.app = app;
     diagnostics.file = file;
     diagnostics.matched_no_file = false;
-    const written = std.fmt.bufPrint(&diagnostics.message_buffer, format, arguments) catch blk: {
+    const written = std.fmt.bufPrint(&diagnostics.message_buffer, format, message_arguments.runtime(arguments)) catch blk: {
         break :blk diagnostics.message_buffer[0..];
     };
     diagnostics.message_length = written.len;

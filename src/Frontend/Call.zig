@@ -4,6 +4,7 @@
 const Call = @This();
 
 const std = @import("std");
+const message_arguments = @import("../message_arguments.zig");
 
 /// Holds what the call allocates, for the whole run.
 arena: std.mem.Allocator,
@@ -18,6 +19,6 @@ pub const Error = std.mem.Allocator.Error || error{CallFailed};
 
 /// Records why the call failed and returns `error.CallFailed`.
 pub fn fail(call: *Call, comptime format: []const u8, arguments: anytype) Error {
-    call.message = try call.arena.print(format, arguments);
+    call.message = try call.arena.print(format, message_arguments.runtime(arguments));
     return error.CallFailed;
 }

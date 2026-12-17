@@ -14,6 +14,7 @@ const Image = @import("Image.zig");
 const File = @import("File.zig");
 const kosmos = @import("kosmos.zig");
 const suggestion = @import("kosm_suggestion");
+const message_arguments = @import("message_arguments.zig");
 
 /// Deep copies, so a value copied from a handle owns its lists.
 pub const copy = @import("assignment/copy.zig");
@@ -421,7 +422,7 @@ const Walker = struct {
     }
 
     fn fail(walker: *Walker, comptime format: []const u8, arguments: anytype) Error {
-        const problem = try walker.arena.print(format, arguments);
+        const problem = try walker.arena.print(format, message_arguments.runtime(arguments));
         var path: std.Io.Writer.Allocating = .init(walker.arena);
         for (walker.segments.items) |segment| {
             const separator = if (path.written().len == 0 or segment[0] == '[') "" else ".";
