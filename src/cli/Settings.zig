@@ -11,6 +11,10 @@ build: Selection = .all,
 /// seconds; `.safe` takes minutes but applies a few times faster, still stopping with a message
 /// on a bug; `.fast` drops those checks for a little more speed.
 optimize: std.builtin.Optimize = .debug,
+/// Whether the runners keep their debug info, so a crash in kosm or a package shows the source
+/// lines it went through. Off by default: a runner is then less than half the size, and so is
+/// what each rebuild adds to the cache. kosm's own error messages are the same either way.
+debug_info: bool = false,
 
 /// Which kosmoi a command works on. A name means a kosmos file or group and every variant in
 /// it ("frost", "frost.cold"), or one variant ("frost.iced"), as `kosm list` matches them.
@@ -38,6 +42,10 @@ pub const new_file =
     \\    // How kosmoi are compiled: .debug compiles in seconds, .safe takes minutes but applies a few
     \\    // times faster, .fast also drops the safety checks, .small makes the smallest executables.
     \\    // .optimize = .debug,
+    \\
+    \\    // Whether the compiled kosmoi keep their debug info, so a crash shows the source lines it
+    \\    // went through; they are then more than twice as large.
+    \\    // .debug_info = false,
     \\}
     \\
 ;
@@ -90,6 +98,13 @@ test "a new settings file sets nothing, and uncommenting its settings gives the 
         source = try arena.allocator().dupeSentinel(u8, uncommented, 0);
     }
     try testing.expectEqualDeep(Settings{}, try testParse(arena.allocator(), source));
+}
+
+test "debug info is off when left out" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expect(!(try testParse(arena.allocator(), ".{}")).debug_info);
+    try testing.expect((try testParse(arena.allocator(), ".{ .debug_info = true }")).debug_info);
 }
 
 test "optimize is debug when left out, and only Zig's modes are accepted" {

@@ -39,6 +39,8 @@ pub fn addConfigProject(b: *std.Build, comptime manifest: anytype) void {
     const list = b.option(bool, "list", "Build the listing of every kosmos and package, for kosm list") orelse false;
     const prebuilt_names = b.option([]const []const u8, "prebuild", "A kosmos whose runner to compile without installing it, for kosm build; repeat it for several");
     const scripts = b.option(bool, "scripts", "Build the runner every script kosmos shares, for kosm apply and kosm build") orelse false;
+    const debug_info = b.option(bool, "debug_info", "Keep debug info in the runners, so a crash shows its source lines; they are then more than twice as large") orelse false;
+    const strip = !debug_info;
 
     b.dependOnDirectoryContents(b.path("."));
     var locals: [local_directories.len][]const Local = undefined;
@@ -94,22 +96,22 @@ pub fn addConfigProject(b: *std.Build, comptime manifest: anytype) void {
     if (has_scripts) addAppGenerator(b, target, optimize, kosm_dependency, names.modules.items);
     if (!checkScriptNames(b, names.modules.items)) return;
     addEditorCheck(b, names.modules.items);
-    if (inspected_names) |inspected| addInspector(b, target, optimize, kosm_dependency, names.modules.items, inspected);
-    if (list) addLister(b, target, optimize, kosm_dependency, names.modules.items);
-    if (prebuilt_names) |prebuilt| addPrebuilt(b, target, optimize, kosm_dependency, names.modules.items, prebuilt);
-    if (scripts) addScriptRunner(b, target, optimize, kosm_dependency, names.modules.items);
+    if (inspected_names) |inspected| addInspector(b, target, optimize, strip, kosm_dependency, names.modules.items, inspected);
+    if (list) addLister(b, target, optimize, strip, kosm_dependency, names.modules.items);
+    if (prebuilt_names) |prebuilt| addPrebuilt(b, target, optimize, strip, kosm_dependency, names.modules.items, prebuilt);
+    if (scripts) addScriptRunner(b, target, optimize, strip, kosm_dependency, names.modules.items);
     const name = kosmos_name orelse return;
-    const runner = addRunner(b, target, optimize, kosm_dependency, names.modules.items, name) orelse return;
+    const runner = addRunner(b, target, optimize, strip, kosm_dependency, names.modules.items, name) orelse return;
     b.installArtifact(runner);
 }
 
 /// Compiles the runner of each kosmos in `names`, as `-Dkosmos=` would but without installing
 /// it, and marks each that compiled with `zig-out/prebuilt/<name>`. Zig builds the others after
 /// one fails, and each step is named after its kosmos, so its errors say which one it is.
-fn addPrebuilt(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, kosm_dependency: *std.Build.Dependency, entries: []const Entry, names: []const []const u8) void {
+fn addPrebuilt(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, kosm_dependency: *std.Build.Dependency, entries: []const Entry, names: []const []const u8) void {
     const markers = b.addWriteFiles();
     for (names) |name| {
-        const runner = addRunner(b, target, optimize, kosm_dependency, entries, name) orelse continue;
+        const runner = addRunner(b, target, optimize, strip, kosm_dependency, entries, name) orelse continue;
         runner.step.name = b.fmt("compile kosmos {s}", .{name});
         // Without a user of the binary Zig compiles with -fno-emit-bin, which a later
         // -Dkosmos= build would not find in the cache.
@@ -386,7 +388,7 @@ fn localLessThan(_: void, left: Local, right: Local) bool {
 /// Generates the runner's main for kosmos `name` ("frost" or "frost.iced") and returns the
 /// executable `kosmos` compiling it. Fails the build and returns null when `name` names no
 /// kosmos file or its imports can't be read.
-fn addRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, kosm_dependency: *std.Build.Dependency, entries: []const Entry, name: []const u8) ?*std.Build.Step.Compile {
+fn addRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, kosm_dependency: *std.Build.Dependency, entries: []const Entry, name: []const u8) ?*std.Build.Step.Compile {
     const dot = std.mem.findScalar(u8, name, '.');
     const function = if (dot) |index| name[index + 1 ..] else "kosmos";
     const kosmos = kosmosFile(b, entries, name) orelse return null;
@@ -441,7 +443,7 @@ fn addRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
 
     const files = b.addWriteFiles();
     const main = files.add("main.zig", source.written());
-    const root_module = b.createModule(.{ .root_source_file = main, .target = target, .optimize = optimize });
+    const root_module = b.createModule(.{ .root_source_file = main, .target = target, .optimize = optimize, .strip = strip });
     root_module.addImport("kosm_runner", kosm_dependency.module("kosm_runner"));
     for (entries) |entry| root_module.addImport(entry.name, entry.module);
     const runner = b.addExecutable(.{ .name = "kosmos", .root_module = root_module });
@@ -462,7 +464,7 @@ fn writeFolders(b: *std.Build, writer: *std.Io.Writer, entries: []const Entry) b
 /// Generates the main of the runner every script kosmos shares and installs it as `scripts`:
 /// it holds every kosmos, every app a kosmos without a base may choose, and every adapter and
 /// frontend, so a script may build on any of them.
-fn addScriptRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, kosm_dependency: *std.Build.Dependency, entries: []const Entry) void {
+fn addScriptRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, kosm_dependency: *std.Build.Dependency, entries: []const Entry) void {
     var source: std.Io.Writer.Allocating = .init(b.allocator);
     const writer = &source.writer;
     writer.print(
@@ -527,7 +529,7 @@ fn addScriptRunner(b: *std.Build, target: std.Build.ResolvedTarget, optimize: st
     ) catch @panic("OOM");
 
     const files = b.addWriteFiles();
-    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize });
+    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize, .strip = strip });
     root_module.addImport("kosm_runner", kosm_dependency.module("kosm_runner"));
     for (entries) |entry| root_module.addImport(entry.name, entry.module);
     const runner = b.addExecutable(.{ .name = "scripts", .root_module = root_module });
@@ -694,7 +696,7 @@ fn kosmosFile(b: *std.Build, entries: []const Entry, name: []const u8) ?Entry {
 /// Generates a main reporting what each installed package in `inspected` provides, in order,
 /// and installs it as `inspect`. One build checks them all, since each `zig build` costs a
 /// configure of the whole dependency tree.
-fn addInspector(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, kosm_dependency: *std.Build.Dependency, entries: []const Entry, inspected: []const []const u8) void {
+fn addInspector(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, kosm_dependency: *std.Build.Dependency, entries: []const Entry, inspected: []const []const u8) void {
     var source: std.Io.Writer.Allocating = .init(b.allocator);
     const writer = &source.writer;
     writer.writeAll(
@@ -720,7 +722,7 @@ fn addInspector(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
         \\
     ) catch @panic("OOM");
     const files = b.addWriteFiles();
-    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize });
+    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize, .strip = strip });
     root_module.addImport("kosm_runner", kosm_dependency.module("kosm_runner"));
     for (packages) |package| root_module.addImport(package.name, package.module);
     const inspector = b.addExecutable(.{ .name = "inspect", .root_module = root_module });
@@ -736,7 +738,7 @@ fn findPackage(entries: []const Entry, name: []const u8) ?Entry {
 }
 
 /// Generates a main listing every kosmos and installed package and installs it as `list`.
-fn addLister(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, kosm_dependency: *std.Build.Dependency, entries: []const Entry) void {
+fn addLister(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, kosm_dependency: *std.Build.Dependency, entries: []const Entry) void {
     var source: std.Io.Writer.Allocating = .init(b.allocator);
     const writer = &source.writer;
     writer.writeAll(
@@ -771,7 +773,7 @@ fn addLister(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
     ) catch @panic("OOM");
 
     const files = b.addWriteFiles();
-    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize });
+    const root_module = b.createModule(.{ .root_source_file = files.add("main.zig", source.written()), .target = target, .optimize = optimize, .strip = strip });
     root_module.addImport("kosm_runner", kosm_dependency.module("kosm_runner"));
     for (entries) |entry| root_module.addImport(entry.name, entry.module);
     const list_executable = b.addExecutable(.{ .name = "list", .root_module = root_module });

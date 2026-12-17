@@ -18,6 +18,9 @@ sources: ?Sources = null,
 /// How `zig build` optimizes the config, passed as `-Doptimize`; null leaves the build's own
 /// default, debug, which compiles fastest.
 optimize: ?std.builtin.Optimize = null,
+/// Whether `zig build` keeps the runners' debug info, passed as `-Ddebug_info` only when set, so
+/// a config pinning a kosm without the option still builds by default.
+debug_info: bool = false,
 /// Whether `runBuild` lets `zig build` draw its progress and print its errors on the
 /// terminal; otherwise its output is collected, as tests need.
 show_build_output: bool = false,
@@ -46,13 +49,15 @@ pub fn runZig(context: Context, arguments: []const []const u8) RunError!std.proc
     return context.run(try context.zigArguments(arguments));
 }
 
-/// `zig` and `arguments`, with `--fork` and `-Doptimize` after `build` when `runZig` adds them.
+/// `zig` and `arguments`, with `--fork`, `-Doptimize` and `-Ddebug_info` after `build` when
+/// `runZig` adds them.
 pub fn zigArguments(context: Context, arguments: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
     if (!isBuild(arguments)) return std.mem.concat(context.arena, []const u8, &.{ &.{"zig"}, arguments });
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.appendSlice(context.arena, &.{ "zig", "build" });
     if (try context.forkArgument(arguments)) |fork| try argv.append(context.arena, fork);
     if (context.optimize) |mode| try argv.append(context.arena, try std.fmt.allocPrint(context.arena, "-Doptimize={t}", .{mode}));
+    if (context.debug_info) try argv.append(context.arena, "-Ddebug_info");
     try argv.appendSlice(context.arena, arguments[1..]);
     return argv.items;
 }
@@ -183,5 +188,19 @@ test "only a build is given the optimize mode, after the fork" {
     try testing.expectEqualStrings("build", safe[1]);
     try testing.expectEqualStrings("-Doptimize=safe", safe[2]);
     try testing.expectEqualStrings("-Dscripts", safe[3]);
+    try testing.expectEqual(2, (try context.zigArguments(&.{"env"})).len);
+}
+
+test "debug info is asked for only when kept" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var discarded: std.Io.Writer.Discarding = .init(&.{});
+    var context: Context = .{ .io = testing.io, .arena = arena.allocator(), .config = "/c", .stdout = &discarded.writer, .stderr = &discarded.writer };
+    for (try context.zigArguments(&.{ "build", "-Dscripts" })) |argument| try testing.expect(!std.mem.startsWith(u8, argument, "-Ddebug_info"));
+
+    context.debug_info = true;
+    const kept = try context.zigArguments(&.{ "build", "-Dscripts" });
+    try testing.expectEqualStrings("-Ddebug_info", kept[2]);
+    try testing.expectEqualStrings("-Dscripts", kept[3]);
     try testing.expectEqual(2, (try context.zigArguments(&.{"env"})).len);
 }

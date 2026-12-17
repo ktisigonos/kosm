@@ -122,6 +122,7 @@ const Builds = struct {
             else => |other| return other,
         };
         made.optimize = settings.optimize;
+        made.debug_info = settings.debug_info;
         return made;
     }
 };
