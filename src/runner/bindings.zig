@@ -665,14 +665,32 @@ pub fn isData(comptime T: type, comptime depth: usize) bool {
     };
 }
 
-/// Whether `T` is a struct or union with fields, whose declarations become a namespace; a
-/// file of functions alone (a module like `kosm.diff`) is left out.
+/// Whether `T` is a struct or union with fields, or a file declaring such types (a package's
+/// `values`), whose declarations become a namespace; a file of functions alone (a module like
+/// `kosm.diff`) is left out.
 fn isWalkable(comptime T: type) bool {
+    return hasFields(T) or declaresTypeWithFields(T);
+}
+
+fn hasFields(comptime T: type) bool {
     return switch (@typeInfo(T)) {
         .@"struct" => |info| !info.is_tuple and info.field_names.len != 0,
         .@"union" => |info| info.field_names.len != 0,
         else => false,
     };
+}
+
+fn declaresTypeWithFields(comptime T: type) bool {
+    const info = switch (@typeInfo(T)) {
+        .@"struct" => |info| info,
+        else => return false,
+    };
+    if (info.is_tuple) return false;
+    inline for (info.decl_names) |decl_name| {
+        const decl = @field(T, decl_name);
+        if (@TypeOf(decl) == type and comptime hasFields(decl)) return true;
+    }
+    return false;
 }
 
 fn hasDecls(comptime T: type) bool {
@@ -811,6 +829,24 @@ const test_package = struct {
         var layouts = [_]Layout{.{ .layout = name }};
         return .{ .layouts = &layouts };
     }
+
+    /// Shaped like a package's `values`: a file of types alone.
+    pub const values = struct {
+        pub const Ramp = struct {
+            stops: u8 = 0,
+
+            pub fn single(stop: u8) Ramp {
+                return .{ .stops = stop };
+            }
+        };
+    };
+
+    /// Shaped like `kosm.diff`: a file of functions alone.
+    pub const helpers = struct {
+        pub fn twice(number: u8) u8 {
+            return number * 2;
+        }
+    };
 };
 
 const TestLibrary = Library(&.{.{ .name = "test_package", .module = test_package }}, &.{});
@@ -901,6 +937,9 @@ test "functions, values and types a script can use are bound; the rest are left 
     try testing.expect(app.find("apply") == null);
     const tint = package.find("Tint").?.kind.namespace;
     try testing.expect(tint.find("script") == null);
+    const ramp = package.find("values").?.kind.namespace.find("Ramp").?.kind.namespace;
+    try testing.expect(ramp.find("single") != null);
+    try testing.expect(package.find("helpers") == null);
     const app_type = TestLibrary.typeOf(test_package.App);
     try testing.expectEqualStrings("test_package.App", app_type.name);
     try testing.expect(app_type.method("grow") != null);
