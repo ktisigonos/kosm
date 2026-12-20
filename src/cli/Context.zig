@@ -24,6 +24,9 @@ debug_info: bool = false,
 /// Whether `runBuild` lets `zig build` draw its progress and print its errors on the
 /// terminal; otherwise its output is collected, as tests need.
 show_build_output: bool = false,
+/// Whether a build of the runner of scripts gives the config its editor files and `.gitignore`;
+/// off in a project's runner folder, whose project gets them in its `kosm/` folder instead.
+editor_files: bool = true,
 /// Set once `runBuild` has said which kosm sources its builds use, so a command says it once
 /// however many builds it runs; null never says it.
 sources_announced: ?*bool = null,

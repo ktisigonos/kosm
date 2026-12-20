@@ -5,7 +5,7 @@
 const std = @import("std");
 const kosm = @import("kosm");
 const params = @import("params.zig");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 
 /// What loading needs from the runner.
 pub const Context = struct {

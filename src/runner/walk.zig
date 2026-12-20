@@ -13,8 +13,9 @@ pub const Context = struct {
     allocator: std.mem.Allocator,
     /// Absolute home directory that `~` expands to.
     home: []const u8,
-    /// The applied kosmos' absolute folder, which an app's relative file paths start from.
-    folder: ?[]const u8 = null,
+    /// The folders an app's file paths may start from (relative ones from the applied kosmos'
+    /// folder); null refuses relative paths and the `~~` forms.
+    places: ?kosm.Places = null,
     adapters: []const kosm.Adapter,
     /// Adapter names packages clash on; using one fails.
     adapter_clashes: []const kosm.Output.AdapterClash = &.{},
@@ -67,7 +68,7 @@ pub fn planApp(app: anytype, comptime path: []const u8, context: Context) Error!
     var output: kosm.Output = .{
         .allocator = context.allocator,
         .home = context.home,
-        .folder = context.folder,
+        .places = context.places,
         .adapters = context.adapters,
         .adapter_clashes = context.adapter_clashes,
         .plan = context.plan,

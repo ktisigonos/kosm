@@ -2,7 +2,7 @@
 
 const Target = @This();
 
-const Places = @import("Places.zig");
+const Places = @import("kosm").Places;
 
 /// The kosmos as `kosm apply` spells it: "frost", "frost.iced" or "frost.cold.deep".
 name: []const u8,

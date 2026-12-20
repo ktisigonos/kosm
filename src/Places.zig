@@ -7,7 +7,7 @@ const std = @import("std");
 
 /// What `~/` stands for: the home directory.
 home: []const u8,
-/// What `~~/` stands for: the config project kosm runs from.
+/// What `~~/` stands for: the config project kosm runs from, or the root of the project applied.
 config: []const u8,
 /// What `~~kosmos/` stands for: the folder of the kosmos being applied ("kosmoi/" for a kosmos
 /// file, "kosmoi/nord/" for a kosmos folder). Relative paths a kosmos writes start here too.
@@ -65,7 +65,7 @@ pub fn unknownPlaceMessage(places: Places, arena: std.mem.Allocator, path: []con
 
 fn writeUnknownPlace(writer: *std.Io.Writer, places: Places, path: []const u8) std.Io.Writer.Error!void {
     const end = std.mem.findScalar(u8, path, '/') orelse path.len;
-    try writer.print("{s}/ names no folder kosm knows: use ~/ (home), ~~/ (the config), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder", .{path[0..end]});
+    try writer.print("{s}/ names no folder kosm knows: use ~/ (home), ~~/ (the config, or the project's root), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder", .{path[0..end]});
     for (places.folders, 0..) |folder, index| try writer.print("{s}{s}", .{ if (index == 0) ": " else ", ", folder.name });
     try writer.writeAll(")");
 }
@@ -122,7 +122,7 @@ test "an unknown place is an error naming the folders there are" {
     try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~user/x.jxl"));
     try testing.expectError(error.UnknownPlace, test_places.resolve(arena.allocator(), "~~kosmosx"));
     try testing.expectEqualStrings(
-        "~~krystalos/ names no folder kosm knows: use ~/ (home), ~~/ (the config), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder: krystallos, nord)",
+        "~~krystalos/ names no folder kosm knows: use ~/ (home), ~~/ (the config, or the project's root), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder: krystallos, nord)",
         try test_places.unknownPlaceMessage(arena.allocator(), "~~krystalos/x.jxl"),
     );
 }

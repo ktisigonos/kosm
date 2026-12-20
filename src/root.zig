@@ -29,6 +29,9 @@ pub const Path = @import("Path.zig");
 pub const Adapter = @import("Adapter.zig");
 pub const treesitter = @import("treesitter.zig");
 pub const Output = @import("Output.zig");
+/// The folders a path a kosmos or app names may start from (`~/`, `~~/`, `~~kosmos/`,
+/// `~~<name>/`), and how such a path becomes absolute.
+pub const Places = @import("Places.zig");
 pub const Diagnostics = @import("Diagnostics.zig");
 pub const Warnings = @import("Warnings.zig");
 pub const Reloader = @import("Reloader.zig");

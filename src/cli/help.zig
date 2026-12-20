@@ -47,8 +47,8 @@ pub const build_flags = [_]Flag{
     .{ .name = "--all", .meaning = "build every kosmos in kosmoi/, whatever kosm.zon says" },
 };
 const parameters_note = "A kosmos takes the parameters it declares as --<param> value.";
-const project_note = "A <kosmos> starting ./, ../, / or ~, or ., is a project: a folder holding kosm.lua, or a kosmos file, with kosm.zon pinning its packages beside it. It is built from those pins alone, never the config, and takes no --config.";
-const project_packages_note = "Run in a project's folder (one holding a kosm.zon of .dependencies), it edits that kosm.zon instead of the config.";
+const project_note = "A <kosmos> starting ./, ../, / or ~, or ., is a project: its root or its kosm/ folder, applying kosm/root.lua, or another kosmos file in kosm/, with kosm/kosm.zon pinning its packages. It is built from those pins alone, never the config, and takes no --config; ~~/ in its paths is the project's root.";
+const project_packages_note = "Run in a project's root or its kosm/ folder (one holding a kosm.zon of .dependencies), it edits kosm/kosm.zon instead of the config.";
 
 /// Every command, in the order the usage lists them.
 pub const commands = [_]Command{

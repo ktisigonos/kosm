@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const kosm = @import("kosm");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 
 /// Errors from `parse`; `diagnostics` holds the message.
 pub const Error = error{InvalidParams};

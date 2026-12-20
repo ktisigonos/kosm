@@ -15,15 +15,17 @@ const block_writer = @import("block.zig");
 const value = @import("value.zig");
 const glob = @import("glob.zig");
 const planning = @import("Output/planning.zig");
+const Places = @import("Places.zig");
 const parallel_work = @import("parallel_work.zig");
 
 /// Scratch memory for one apply; kosm frees it all afterwards (an arena).
 allocator: std.mem.Allocator,
 /// Absolute home directory that `~` expands to.
 home: []const u8,
-/// The applied kosmos' absolute folder, which a relative file path starts from (a project's
-/// site files, beside its kosmos); null refuses relative paths.
-folder: ?[]const u8 = null,
+/// The folders a file path may start from: `~~/`, `~~kosmos/` (the applied kosmos' folder, where
+/// a relative path starts too, so a project's site files land beside its kosmos) and `~~<name>/`.
+/// Null refuses relative paths and every `~~` form.
+places: ?Places = null,
 /// Every adapter the applied kosmos can use: from packages, adapters/ and the locals it reaches.
 adapters: []const Adapter,
 /// Names in `adapters` that two packages export as different adapters; using one fails.
@@ -672,8 +674,11 @@ fn templateFormat(output: *Output, options: anytype) Error!Format.Resolved {
 fn resolvePath(output: *Output, file: []const u8) Error![]const u8 {
     if (std.mem.startsWith(u8, file, "~/")) return std.Io.Dir.path.join(output.allocator, &.{ output.home, file[2..] });
     if (std.Io.Dir.path.isAbsolute(file)) return file;
-    if (output.folder) |folder| return std.Io.Dir.path.resolveAlloc(output.allocator, &.{ folder, file });
-    return planning.fail(output, error.InvalidPath, file, "file paths start with ~/ or /", .{});
+    const places = output.places orelse return planning.fail(output, error.InvalidPath, file, "file paths start with ~/ or /", .{});
+    return places.resolve(output.allocator, file) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.UnknownPlace => return planning.fail(output, error.InvalidPath, file, "{s}", .{try places.unknownPlaceMessage(output.allocator, file)}),
+    };
 }
 
 /// The adapter named `lang`, or the one claiming the file's extension.
@@ -868,6 +873,20 @@ test "generate errors name the problem and the file" {
     try testing.expectError(error.InvalidFormat, output.generate(.{ .file = "~/a.lines", .lang = "lines", .format = .{ .float_precision = 13 } }, .{ .size = 1 }));
     try testing.expectEqualStrings("float_precision 13 is more than the 12 decimals kosm can print", fixture.diagnostics.message());
     try testing.expectEqual(0, fixture.plan.files.items.len);
+}
+
+test "a file path starts from the project's root, the applied kosmos' folder or a package's with ~~, and relative ones from the kosmos' folder" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var output = try fixture.output("site", &.{lines_adapter});
+    output.places = .{ .home = output.home, .config = "/site", .kosmos = "/site/kosm", .folders = &.{.{ .name = "krystallos", .path = "/cache/krystallos" }} };
+    for ([_][]const u8{ "/site/src/a.lines", "/site/kosm/b.lines", "/site/kosm/c.lines", "/cache/krystallos/d.lines" }, [_][]const u8{ "~~/src/a.lines", "~~kosmos/b.lines", "c.lines", "~~krystallos/d.lines" }) |expected, file| {
+        try testing.expectEqualStrings(expected, try output.resolvePath(file));
+    }
+    try testing.expectError(error.InvalidPath, output.generate(.{ .file = "~~nord/a.lines" }, .{ .size = 1 }));
+    try testing.expectEqualStrings("~~nord/ names no folder kosm knows: use ~/ (home), ~~/ (the config, or the project's root), ~~kosmos/ (the applied kosmos' folder) or ~~<name>/ (a package's or local module's folder: krystallos)", fixture.diagnostics.message());
+    try testing.expectEqualStrings("~~nord/a.lines", fixture.diagnostics.file);
 }
 
 test "an app's own failure names the app and its file" {

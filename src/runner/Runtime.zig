@@ -5,7 +5,7 @@ const Runtime = @This();
 
 const std = @import("std");
 const kosm = @import("kosm");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 const images = @import("images.zig");
 const kosmos_call = @import("kosmos_call.zig");
 

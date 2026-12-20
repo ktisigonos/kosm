@@ -3,7 +3,7 @@
 
 const ScriptTarget = @This();
 
-const Places = @import("Places.zig");
+const Places = @import("kosm").Places;
 const Target = @import("Target.zig");
 const discovery = @import("discovery.zig");
 

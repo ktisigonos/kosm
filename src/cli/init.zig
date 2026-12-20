@@ -292,8 +292,10 @@ test "init in an empty directory creates the whole project, depending on kosm an
         \\created kosm.zon
         \\created kosmoi/
         \\created kosmoi/kyanos.zig
+        \\created .gitignore
         \\
     , test_config.stdout.written());
+    try testing.expectEqualStrings(scripts.config_ignore_file, (try test_config.read(".gitignore")).?);
     try testing.expectError(error.FileNotFound, test_config.tmp.dir.access(testing.io, "project/apps", .{}));
     try testing.expectError(error.FileNotFound, test_config.tmp.dir.access(testing.io, "project/adapters", .{}));
     try testing.expectEqualStrings(build_file, (try test_config.read("build.zig")).?);
@@ -375,6 +377,7 @@ test "init on a directory holding kosmoi adds only the project files" {
         \\created build.zig.zon
         \\created packages.zon
         \\created kosm.zon
+        \\created .gitignore
         \\
     , test_config.stdout.written());
     try testing.expectEqualStrings("// mine\n", (try test_config.read("kosmoi/nord/root.zig")).?);
@@ -390,7 +393,7 @@ test "init on a project missing only kosmoi adds it without the starting kosmos,
     try test_config.tmp.dir.createDirPath(testing.io, "project/adapters/.hidden");
 
     try init(test_config.context(), test_config.kosm);
-    try testing.expectEqualStrings("created kosmoi/\n", test_config.stdout.written());
+    try testing.expectEqualStrings("created kosmoi/\ncreated .gitignore\n", test_config.stdout.written());
     try testing.expectEqual(null, try test_config.read("kosmoi/kyanos.zig"));
     for ([_][]const u8{ "build.zig", "build.zig.zon", "packages.zon", "kosm.zon" }) |name| {
         try testing.expectEqualStrings("// mine\n", (try test_config.read(name)).?);

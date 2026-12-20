@@ -294,6 +294,7 @@ fn runProjectApply(init: std.process.Init, builds: Builds, command: Apply, stder
     };
     var context = try builds.context(init, found.runner, stderr, stderr) orelse return 1;
     context.show_build_output = true;
+    context.editor_files = false;
     const named = missing_packages.namedByFile(context, found.script) catch |err| switch (err) {
         error.Failed => return 1,
         else => |other| return other,
@@ -304,10 +305,16 @@ fn runProjectApply(init: std.process.Init, builds: Builds, command: Apply, stder
         else => |other| return other,
     };
     if (!try prepareScripts(context)) return 1;
+    project.createEditorFiles(context, found) catch |err| switch (err) {
+        error.Failed => return 1,
+        else => |other| return other,
+    };
+    try context.stdout.flush();
     const runner = try std.Io.Dir.path.join(arena, &.{ found.runner, scripts.runner_path });
     const runner_arguments = try std.mem.concat(arena, []const u8, &.{ &.{ runner, project.kosmos_name }, command.runner_arguments });
     const environ = try arena.create(std.process.Environ.Map);
     environ.* = try builds.environ.clone(arena);
+    try environ.put(interface.project_variable, found.root);
     switch (command.purpose) {
         .apply => {},
         .colors => try environ.put(interface.colors_variable, "1"),
@@ -442,6 +449,7 @@ fn runProjectCommand(init: std.process.Init, builds: Builds, command: Command, c
     };
     var context = try builds.context(init, working.runner, found_context.stdout, stderr) orelse return 1;
     context.show_build_output = true;
+    context.editor_files = false;
     const result = switch (command) {
         .add => package_commands.add(context, config_command.argument.?),
         .remove => package_commands.remove(context, config_command.argument.?),

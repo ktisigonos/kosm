@@ -5,7 +5,7 @@ const std = @import("std");
 
 /// Bumped whenever the command line and the runner change how they talk to each other
 /// (arguments, environment, output the command line reads).
-pub const version: u32 = 9;
+pub const version: u32 = 10;
 
 /// The environment variable the command line passes its `version` to the runner in.
 pub const environment_variable = "KOSM_INTERFACE";
@@ -23,6 +23,10 @@ pub const colors_variable = "KOSM_COLORS";
 /// `kosm doctor`, printing one line per app instead of applying it. It plans the tree as an
 /// apply would, writes nothing, and exits 1 when an app has a problem.
 pub const doctor_variable = "KOSM_DOCTOR";
+
+/// Set by the command line to a project's root when it applies a project, whose runner is
+/// built in kosm's cache: `~~/` in its paths stands for that root instead of the runner's folder.
+pub const project_variable = "KOSM_PROJECT";
 
 /// Set by the command line to the token it announced in the state directory's latest-apply
 /// file when `kosm apply` started, so the apply typed last wins, not the one built last. A

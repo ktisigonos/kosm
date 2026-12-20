@@ -21,7 +21,7 @@ const files = @import("files.zig");
 const hosting = @import("hosting.zig");
 const kosmos_call = @import("kosmos_call.zig");
 const images = @import("images.zig");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 const lifetime = @import("lifetime.zig");
 const params = @import("params.zig");
 const report = @import("report.zig");
@@ -86,7 +86,7 @@ fn runHere(init: std.process.Init, comptime target: Target) !u8 {
     }
 
     const all_arguments = try init.minimal.args.toSlice(init.arena.allocator());
-    const folders: Folders = .{ .config = target.config, .kosmos = target.folder, .named = target.folders };
+    const folders: Folders = .{ .config = projectOr(init, target.config), .kosmos = target.folder, .named = target.folders };
     return finishRun(applyAnnounced(init, kosmos, all_arguments[1..], folders, adapters, &diagnostics, streams), &diagnostics, streams);
 }
 
@@ -366,7 +366,7 @@ fn scriptRuntime(init: std.process.Init, comptime target: ScriptTarget, raw_argu
         .arena = arena,
         .io = init.io,
         .home = init.environ_map.get("HOME") orelse return fail(diagnostics, "HOME is not set, so ~ cannot be expanded", .{}),
-        .config = target.config,
+        .config = projectOr(init, target.config),
         .folders = target.folders,
         .scripts_folder = try std.Io.Dir.path.join(arena, &.{ target.config, script.directory }),
         .cache = if (typed.config) |config| try std.Io.Dir.path.join(arena, &.{ config, images.cache_folder }) else null,
@@ -491,7 +491,24 @@ const Folders = struct {
     /// The folder an app's relative file paths start from: the applied script's, when the
     /// kosmos is a script building on this one; null for `kosmos` itself.
     applied: ?[]const u8 = null,
+
+    /// The folders an app's file paths start from, its `~~kosmos/` being the applied kosmos'.
+    fn places(folders: Folders, home: []const u8) kosm.Places {
+        return .{ .home = home, .config = folders.config, .kosmos = folders.applied orelse folders.kosmos, .folders = folders.named };
+    }
 };
+
+/// What `~~/` stands for: the project's root when the command line applies a project, else
+/// the `config` the runner was built in.
+fn projectOr(init: std.process.Init, config: []const u8) []const u8 {
+    return init.environ_map.get(interface.project_variable) orelse config;
+}
+
+/// The folders of a kosmos the topmost of `scripts` applies without a Zig kosmos below it.
+fn scriptFolders(init: std.process.Init, comptime target: ScriptTarget, scripts: []const script.Loaded) Folders {
+    const folder = scripts[scripts.len - 1].folder;
+    return .{ .config = projectOr(init, target.config), .kosmos = folder, .named = target.folders };
+}
 
 /// What script kosmoi set on top of the Zig kosmos they build on, the lowest script first; empty
 /// when a Zig kosmos is applied itself.
@@ -556,7 +573,7 @@ fn apply(init: std.process.Init, comptime kosmos: anytype, raw_arguments: []cons
     // are dead now that it returned.
     try kosmos_call.refuseDeadLists(arena, tree, &.{ .below(@intFromPtr(&tree)), kosmos_stack }, diagnostics);
     try assignOverrides(arena, &tree, layers.overrides, diagnostics);
-    try finish(init, &tree, arguments, home, folders.applied orelse folders.kosmos, adapters, diagnostics, streams, latest);
+    try finish(init, &tree, arguments, folders.places(home), adapters, diagnostics, streams, latest);
 }
 
 /// Assigns each of `overrides` in `tree`, the lowest script's first.
@@ -584,23 +601,23 @@ fn applyScript(init: std.process.Init, comptime target: ScriptTarget, raw_argume
     inline for (comptime kosmos_call.zigKosmoi(target.kosmoi)) |entry| {
         if (!is_script and std.mem.eql(u8, diagnostics.kosmos, entry.name)) {
             try runtime.building.enter(arena, entry.name, diagnostics);
-            const folders: Folders = .{ .config = target.config, .kosmos = entry.folder, .named = target.folders };
+            const folders: Folders = .{ .config = projectOr(init, target.config), .kosmos = entry.folder, .named = target.folders };
             return apply(init, @field(entry.Namespace, entry.function), raw_arguments, folders, adapters, diagnostics, streams, .{}, runtime.kosmoi, latest);
         }
     }
     const chain = try resolveScript(target, &runtime, diagnostics.kosmos, diagnostics);
     if (chain.tree) |tree| {
         inline for (comptime treeTypes(target.kosmoi)) |Tree| {
-            if (tree.as(Tree)) |built| return applyBuilt(init, built.*, raw_arguments, adapters, diagnostics, streams, chain.scripts, latest);
+            if (tree.as(Tree)) |built| return applyBuilt(init, built.*, raw_arguments, scriptFolders(init, target, chain.scripts), adapters, diagnostics, streams, chain.scripts, latest);
         }
         return notATree(diagnostics, chain.scripts[0].path, tree);
     }
-    const base = chain.base orelse return applyStandalone(init, target, raw_arguments, adapters, diagnostics, streams, chain.scripts, latest);
+    const base = chain.base orelse return applyStandalone(init, target, raw_arguments, scriptFolders(init, target, chain.scripts), adapters, diagnostics, streams, chain.scripts, latest);
     const layers = try Layers.of(arena, chain.scripts);
     inline for (comptime kosmos_call.zigKosmoi(target.kosmoi)) |entry| {
         if (std.mem.eql(u8, base, entry.name)) {
             try runtime.building.enter(arena, entry.name, diagnostics);
-            const folders: Folders = .{ .config = target.config, .kosmos = entry.folder, .named = target.folders, .applied = chain.scripts[chain.scripts.len - 1].folder };
+            const folders: Folders = .{ .config = projectOr(init, target.config), .kosmos = entry.folder, .named = target.folders, .applied = chain.scripts[chain.scripts.len - 1].folder };
             return apply(init, @field(entry.Namespace, entry.function), raw_arguments, folders, adapters, diagnostics, streams, layers, runtime.kosmoi, latest);
         }
     }
@@ -721,7 +738,7 @@ fn notATree(diagnostics: *kosm.Diagnostics, path: []const u8, tree: kosm.Fronten
 
 /// Applies `tree`, which the lowest of `scripts` built by calling Zig code, with the overrides
 /// of the scripts above it and the command line's `--set`s.
-fn applyBuilt(init: std.process.Init, tree: anytype, raw_arguments: []const []const u8, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, scripts: []const script.Loaded, latest: ?Latest) !void {
+fn applyBuilt(init: std.process.Init, tree: anytype, raw_arguments: []const []const u8, folders: Folders, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, scripts: []const script.Loaded, latest: ?Latest) !void {
     const arena = init.arena.allocator();
     const arguments = try readArguments(init, struct {}, raw_arguments, diagnostics);
     if (arguments.parameters.len != 0)
@@ -734,12 +751,12 @@ fn applyBuilt(init: std.process.Init, tree: anytype, raw_arguments: []const []co
     var built = tree;
     try assignOverrides(arena, &built, layers.overrides, diagnostics);
     const home = init.environ_map.get("HOME") orelse return fail(diagnostics, "HOME is not set, so ~ cannot be expanded", .{});
-    try finish(init, &built, arguments, home, scripts[scripts.len - 1].folder, adapters, diagnostics, streams, latest);
+    try finish(init, &built, arguments, folders.places(home), adapters, diagnostics, streams, latest);
 }
 
 /// Builds the tree of a kosmos with no Zig kosmos below it from its scripts alone, then
 /// plans and delivers it.
-fn applyStandalone(init: std.process.Init, comptime target: ScriptTarget, raw_arguments: []const []const u8, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, scripts: []const script.Loaded, latest: ?Latest) !void {
+fn applyStandalone(init: std.process.Init, comptime target: ScriptTarget, raw_arguments: []const []const u8, folders: Folders, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, scripts: []const script.Loaded, latest: ?Latest) !void {
     const Tree = discovery.Standalone(target.apps);
     const Build = struct {
         fn build(arena: std.mem.Allocator, given: []const script.Loaded, build_diagnostics: *kosm.Diagnostics) script.Error!Tree {
@@ -758,7 +775,7 @@ fn applyStandalone(init: std.process.Init, comptime target: ScriptTarget, raw_ar
         error.OutOfMemory => return error.OutOfMemory,
     };
     try kosmos_call.refuseDeadLists(arena, tree, &.{stack}, diagnostics);
-    try finish(init, &tree, arguments, home, scripts[scripts.len - 1].folder, adapters, diagnostics, streams, latest);
+    try finish(init, &tree, arguments, folders.places(home), adapters, diagnostics, streams, latest);
 }
 
 /// Sorts the runner's arguments, with the relative paths of `Params`' files and images made
@@ -778,8 +795,9 @@ fn readArguments(init: std.process.Init, comptime Params: type, raw_arguments: [
 
 /// Assigns the `--set`s inside `tree`, a pointer to the built tree, then plans and delivers it,
 /// unless an apply newer than `latest` started.
-fn finish(init: std.process.Init, tree: anytype, arguments: Arguments, home: []const u8, folder: []const u8, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, latest: ?Latest) !void {
+fn finish(init: std.process.Init, tree: anytype, arguments: Arguments, places: kosm.Places, adapters: discovery.Adapters, diagnostics: *kosm.Diagnostics, streams: Streams, latest: ?Latest) !void {
     const arena = init.arena.allocator();
+    const home = places.home;
     for (arguments.assignments) |assignment| set.assign(arena, tree, assignment, diagnostics) catch |err| switch (err) {
         error.InvalidAssignment => return error.Reported,
         error.OutOfMemory => return error.OutOfMemory,
@@ -793,7 +811,7 @@ fn finish(init: std.process.Init, tree: anytype, arguments: Arguments, home: []c
     var plan: kosm.Plan = .init(init.gpa, init.io);
     defer plan.deinit();
     var warnings: kosm.Warnings = .init(arena);
-    const context: walk.Context = .{ .allocator = arena, .home = home, .folder = folder, .adapters = adapters.list, .adapter_clashes = adapters.clashes, .plan = &plan, .diagnostics = diagnostics, .warnings = &warnings };
+    const context: walk.Context = .{ .allocator = arena, .home = home, .places = places, .adapters = adapters.list, .adapter_clashes = adapters.clashes, .plan = &plan, .diagnostics = diagnostics, .warnings = &warnings };
     try planWarning(tree.*, context, streams.stderr);
     try deliver(tree.*, &plan, .{
         .gpa = init.gpa,
@@ -1052,7 +1070,6 @@ test {
     std.testing.refAllDecls(params);
     std.testing.refAllDecls(images);
     std.testing.refAllDecls(files);
-    std.testing.refAllDecls(Places);
     std.testing.refAllDecls(lifetime);
     std.testing.refAllDecls(walk);
     std.testing.refAllDecls(doctor);

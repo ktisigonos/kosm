@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const kosm = @import("kosm");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 
 /// What reading needs from the runner.
 pub const Context = struct {

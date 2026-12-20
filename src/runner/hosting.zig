@@ -5,7 +5,7 @@
 const std = @import("std");
 const kosm = @import("kosm");
 const discovery = @import("discovery.zig");
-const Places = @import("Places.zig");
+const Places = kosm.Places;
 const ScriptTarget = @import("ScriptTarget.zig");
 
 const Call = kosm.Frontend.Call;

@@ -200,7 +200,7 @@ pub fn build(context: Context) Error!bool {
     std.Io.Dir.cwd().writeFile(context.io, .{ .sub_path = stamp, .data = "" }) catch |err|
         return context.fail("cannot write {s}: {s}", .{ stamp, @errorName(err) });
     if (try context.runBuild(&.{ "build", "-Dscripts" })) {
-        _ = try createEditorFiles(context);
+        if (context.editor_files) _ = try createEditorFiles(context);
         return true;
     }
     std.Io.Dir.cwd().deleteFile(context.io, stamp) catch {};
@@ -223,9 +223,26 @@ pub fn buildReporting(context: Context) Error!bool {
 }
 
 /// Copies each editor file the last build of the runner gave (`.luarc.json`) into the config's
-/// root where the config has none, printing each one created; returns whether it created any.
-/// Files the config has already are never touched, so a user's edits stay.
+/// root where the config has none, and creates its `.gitignore` where missing, printing each
+/// one created; returns whether it created any. Files the config has already are never touched,
+/// so a user's edits stay.
 pub fn createEditorFiles(context: Context) Error!bool {
+    const ignored = try createIgnoreFile(context, context.config, config_ignore_file, "");
+    return try copyEditorFiles(context, context.config, "") or ignored;
+}
+
+/// What a config's `.gitignore` ignores: what kosm and Zig make again from the rest.
+pub const config_ignore_file =
+    \\zig-out/
+    \\.zig-cache/
+    \\zig-pkg/
+    \\
+;
+
+/// Copies each editor file in `context.config`'s last build of the runner into `destination`
+/// where it has none, printing each one created with `shown` before its name ("kosm/");
+/// returns whether it created any.
+pub fn copyEditorFiles(context: Context, destination: []const u8, shown: []const u8) Error!bool {
     const source = try std.Io.Dir.path.join(context.arena, &.{ context.config, editor_directory });
     var dir = std.Io.Dir.cwd().openDir(context.io, source, .{ .iterate = true }) catch |err| switch (err) {
         error.FileNotFound => return false,
@@ -238,15 +255,25 @@ pub fn createEditorFiles(context: Context) Error!bool {
         if (entry.kind != .file) continue;
         const contents = dir.readFileAlloc(context.io, entry.name, context.arena, .limited(editor_file_limit)) catch |err|
             return context.fail("cannot read {s}/{s}: {s}", .{ source, entry.name, @errorName(err) });
-        const path = try std.Io.Dir.path.join(context.arena, &.{ context.config, entry.name });
-        std.Io.Dir.cwd().writeFile(context.io, .{ .sub_path = path, .data = contents, .flags = .{ .exclusive = true } }) catch |err| switch (err) {
-            error.PathAlreadyExists => continue,
-            else => return context.fail("cannot create {s}: {s}", .{ path, @errorName(err) }),
-        };
-        try context.stdout.print("created {s}\n", .{entry.name});
-        created = true;
+        created = try createMissing(context, destination, entry.name, contents, shown) or created;
     }
     return created;
+}
+
+/// Creates `destination`'s `.gitignore` holding `contents` where it has none, printing it with
+/// `shown` before its name; returns whether it created it.
+pub fn createIgnoreFile(context: Context, destination: []const u8, contents: []const u8, shown: []const u8) Error!bool {
+    return createMissing(context, destination, ".gitignore", contents, shown);
+}
+
+fn createMissing(context: Context, destination: []const u8, name: []const u8, contents: []const u8, shown: []const u8) Error!bool {
+    const path = try std.Io.Dir.path.join(context.arena, &.{ destination, name });
+    std.Io.Dir.cwd().writeFile(context.io, .{ .sub_path = path, .data = contents, .flags = .{ .exclusive = true } }) catch |err| switch (err) {
+        error.PathAlreadyExists => return false,
+        else => return context.fail("cannot create {s}: {s}", .{ path, @errorName(err) }),
+    };
+    try context.stdout.print("created {s}{s}\n", .{ shown, name });
+    return true;
 }
 
 /// Far beyond any editor file; a guard against copying something huge.
@@ -1162,9 +1189,10 @@ const test_site =
     \\
     \\pub const App = struct {
     \\    size: ?u32 = null,
+    \\    file: []const u8 = "site.css",
     \\
     \\    pub fn apply(self: App, output: *kosm.Output) !void {
-    \\        try output.generate(.{ .file = "site.css", .lang = "site" }, .{ .size = self.size });
+    \\        try output.generate(.{ .file = self.file, .lang = "site" }, .{ .size = self.size });
     \\    }
     \\};
     \\
@@ -1194,7 +1222,7 @@ const test_look =
     \\
 ;
 
-test "a project applies by path from its own pins, writing beside its kosmos and recording nothing" {
+test "a project applies by path from its own pins, writing beside its kosmos or at its root through ~~/, and recording nothing" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
@@ -1216,15 +1244,16 @@ test "a project applies by path from its own pins, writing beside its kosmos and
     const site = try testPackage(config, packages, "kosm_site", kosm_pin, test_site);
     const look = try testPackage(config, packages, "kosm_frost", try std.mem.concat(arena, u8, &.{ kosm_pin, site }), test_look);
 
-    try tmp.dir.createDirPath(testing.io, "wiki/docs");
-    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/docs/kosm.kosmos", .data = "base kosm_frost\nset site.size=14\n" });
-    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/docs/kosm.zon", .data = try arena.print(".{{ .dependencies = .{{ {s} {s} {s} {s} }} }}\n", .{ kosm_pin, lines, site, look }) });
+    try tmp.dir.createDirPath(testing.io, "wiki/kosm");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/kosm/site.kosmos", .data = "base kosm_frost\nset site.size=14\n" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "wiki/kosm/kosm.zon", .data = try arena.print(".{{ .dependencies = .{{ {s} {s} {s} {s} }} }}\n", .{ kosm_pin, lines, site, look }) });
     const project = @import("project.zig");
     const home = try tmp.dir.realPathFileAlloc(testing.io, "home", arena);
-    const found = try project.find(config, config.environ_map.?, try tmp.dir.realPathFileAlloc(testing.io, "wiki/docs/kosm.kosmos", arena));
+    const found = try project.find(config, config.environ_map.?, try tmp.dir.realPathFileAlloc(testing.io, "wiki/kosm/site.kosmos", arena));
     try testing.expect(std.mem.startsWith(u8, found.runner, try std.Io.Dir.path.join(arena, &.{ home, ".cache/kosm/projects/" })));
     var context = config;
     context.config = found.runner;
+    context.editor_files = false;
     try project.prepare(context, found);
     if (!try prepare(context)) {
         std.debug.print("{s}", .{stderr.written()});
@@ -1236,14 +1265,28 @@ test "a project applies by path from its own pins, writing beside its kosmos and
     if (!diff.term.success()) std.debug.print("{s}", .{diff.stderr});
     try testing.expect(std.mem.find(u8, diff.stdout, "+++ site.css\n") != null);
     try testing.expect(std.mem.find(u8, diff.stdout, "+size 14\n") != null);
-    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/site.css", .{}));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/kosm/site.css", .{}));
 
     const applied = try context.run(&.{ runner, project.kosmos_name });
     if (!applied.term.success()) std.debug.print("{s}", .{applied.stderr});
-    try testing.expectEqualStrings("size 14\n", try tmp.dir.readFileAlloc(testing.io, "wiki/docs/site.css", arena, .limited(1024)));
-    // Neither the project's folder nor the config gained build files, and no current kosmos
-    // was recorded.
-    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/build.zig.zon", .{}));
-    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/docs/zig-out", .{}));
+    try testing.expectEqualStrings("size 14\n", try tmp.dir.readFileAlloc(testing.io, "wiki/kosm/site.css", arena, .limited(1024)));
+    // With the project's root passed, ~~/ is that root.
+    var project_environ = try context.environ_map.?.clone(arena);
+    try project_environ.put(interface.project_variable, found.root);
+    var at_root = context;
+    at_root.environ_map = &project_environ;
+    const rooted = try at_root.run(&.{ runner, project.kosmos_name, "--set", "site.file=~~/site.css" });
+    if (!rooted.term.success()) std.debug.print("{s}", .{rooted.stderr});
+    try testing.expectEqualStrings("size 14\n", try tmp.dir.readFileAlloc(testing.io, "wiki/site.css", arena, .limited(1024)));
+    // The project's kosm/ gets the completion files and editor files, and the runner's folder
+    // keeps its own.
+    try project.createEditorFiles(context, found);
+    try tmp.dir.access(testing.io, "wiki/kosm/.lines.json", .{});
+    try tmp.dir.access(testing.io, "wiki/kosm/.gitignore", .{});
+    try tmp.dir.access(testing.io, "wiki/kosm/zig-out/completions/lines/types/all.txt", .{});
+    try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(testing.io, try std.Io.Dir.path.join(arena, &.{ found.runner, ".gitignore" }), .{}));
+    // Neither the project nor the config gained build files, and no current kosmos was recorded.
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/kosm/build.zig.zon", .{}));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "wiki/build.zig.zon", .{}));
     try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "home/.local/state/kosm/current.zon", .{}));
 }
