@@ -19,11 +19,6 @@ Steps 21e-21j: kosmoi written in Lua, through a **frontend**. Decided with the h
 
 Steps 23b-23l come from a review of kosm with the human (2026-11-24), in the order to take them.
 
-- **23b. `kosm doctor`** (waits on the human)
-  - Done: `kosm doctor [kosmos]` (kosm `d00140f`, `ccfcd1f`) and a checkup in every official app it applies to; `kosm_base` `4edd67f` pins them all.
-  - Left for the human: `kosm update` in the config (the packages are pushed), so doctor checks every app instead of printing "nothing to check".
-  - Done when: `kosm doctor` in the human's config checks every app.
-
 - **23c. Seed files for configs that don't exist yet** `ASK`
   - Do: a fresh install fails on apps editing a program's main config the machine lacks (qtct, tuios, hyprmouse, wlr-which-key, Vicinae), so the starting kosmos leaves them out by hand. Propose a seed, the least content an app starts such a file from only when it does not exist at all, which goes against the non-goal on inserting keys, so it needs the human's word.
   - Done when: the human decided, and if agreed, those apps apply on a machine without their configs.
